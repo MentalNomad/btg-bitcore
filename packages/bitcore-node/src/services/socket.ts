@@ -1,0 +1,193 @@
+import * as http from 'http';
+import { ObjectId } from 'mongodb';
+import SocketIO from 'socket.io';
+import { LoggifyClass } from '../decorators/Loggify';
+import { btgOnly } from '../deployment-profile';
+import logger from '../logger';
+import { CoinEvent, EventModel, EventStorage, TxEvent } from '../models/events';
+import { BlockEvent } from '../models/events';
+import { WalletStorage } from '../models/wallet';
+import { ConfigType } from '../types/Config';
+import type { VerificationPayload } from '../utils/auth';
+import { Config, ConfigService } from './config';
+import { Event, EventService } from './event';
+
+function SanitizeWallet(x: { wallets?: ObjectId[] }) {
+  const sanitized: any = Object.assign({}, x, { wallets: new Array<ObjectId>() });
+  if (sanitized.wallets && sanitized.wallets.length > 0) {
+    delete sanitized.wallets;
+  }
+  return sanitized;
+}
+
+@LoggifyClass
+export class SocketService {
+  httpServer?: http.Server;
+  io?: SocketIO.Server;
+  id: number = Math.random();
+  configService: ConfigService;
+  serviceConfig: ConfigType['services']['socket'];
+  eventService: EventService;
+  eventModel: EventModel;
+  stopped = true;
+
+  constructor({ eventService = Event, eventModel = EventStorage, configService = Config } = {}) {
+    this.eventService = eventService;
+    this.configService = configService;
+    this.serviceConfig = this.configService.for('socket');
+    this.eventModel = eventModel;
+    this.wireup = this.wireup.bind(this);
+    this.start = this.start.bind(this);
+    this.signalTx = this.signalTx.bind(this);
+    this.signalBlock = this.signalBlock.bind(this);
+    this.signalAddressCoin = this.signalAddressCoin.bind(this);
+  }
+
+  validateRequest(payload: VerificationPayload) {
+    if (btgOnly) {
+      return false;
+    }
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { Auth } = require('../utils/auth') as typeof import('../utils/auth');
+      const valid = Auth.verifyRequestSignature(payload);
+      return valid;
+    } catch {
+      return false;
+    }
+  }
+
+  start({ server }: { server: http.Server }) {
+    const bwsKeys = this.serviceConfig.bwsKeys;
+    if (this.configService.isDisabled('socket')) {
+      logger.info('Disabled Socket Service');
+      return;
+    }
+    if (this.stopped) {
+      this.stopped = false;
+      logger.info('Starting Socket Service');
+      this.httpServer = server;
+      this.io = new SocketIO.Server(server);
+      const publicRooms = new Set(this.configService.chainNetworks().flatMap(({ chain, network }) =>
+        [`/${chain}/${network}/inv`, `/${chain}/${network}/address`]
+      ));
+      this.io.sockets.on('connection', socket => {
+        socket.on('room', (room: string, payload: VerificationPayload) => {
+          if (typeof room !== 'string') {
+            return;
+          }
+          if (btgOnly) {
+            if (publicRooms.has(room)) {
+              socket.join(room);
+            } else {
+              socket.emit('failure', { message: 'Room is not available in the BTG deployment' });
+            }
+            return;
+          }
+          const chainNetwork = room.slice(0, room.lastIndexOf('/') + 1);
+          const roomName = room.slice(room.lastIndexOf('/') + 1);
+          switch (roomName) {
+            case 'wallets':
+              if (bwsKeys.includes(payload?.pubKey) && this.validateRequest(payload)) {
+                socket.join(room);
+              } else {
+                socket.emit('failure', { message: 'Authentication failed' });
+              }
+              break;
+            case 'wallet':
+              if (this.validateRequest(payload)) {
+                socket.join(chainNetwork + payload.pubKey);
+              } else {
+                socket.emit('failure', { message: 'Authentication failed' });
+              }
+              break;
+            case 'inv':
+            case 'address':
+              socket.join(room);
+              break;
+          }
+        });
+      });
+    }
+    this.wireup();
+    logger.info('Started Socket Service');
+  }
+
+  async stop() {
+    logger.info('Stopping Socket Service');
+    this.stopped = true;
+    this.eventService.txEvent.removeAllListeners();
+    this.eventService.blockEvent.removeAllListeners();
+    this.eventService.addressCoinEvent.removeAllListeners();
+  }
+
+  async wireup() {
+    this.eventService.txEvent.on('tx', async (tx: TxEvent) => {
+      try {
+        if (!this.stopped && this.io) {
+          const { chain, network } = tx;
+          const sanitizedTx = SanitizeWallet(tx);
+          this.io.sockets.in(`/${chain}/${network}/inv`).emit('tx', sanitizedTx);
+
+          if (!btgOnly && tx.wallets && tx.wallets.length) {
+            const objectIds = tx.wallets.map(w => new ObjectId(w));
+            const wallets = await WalletStorage.collection.find({ _id: { $in: objectIds } }).toArray();
+            for (const wallet of wallets) {
+              this.io.sockets.in(`/${chain}/${network}/wallets`).emit('tx', { pubKey: wallet.pubKey, tx });
+              this.io.sockets
+                .in(`/${chain}/${network}/${wallet.pubKey}`)
+                .emit('tx', { pubKey: wallet.pubKey, tx: sanitizedTx });
+            }
+          }
+        }
+      } catch (err) {
+        logger.error('Error in txEvent handler:', err);
+      }
+    });
+
+    this.eventService.blockEvent.on('block', (block: BlockEvent) => {
+      if (!this.stopped && this.io) {
+        const { chain, network } = block;
+        this.io.sockets.in(`/${chain}/${network}/inv`).emit('block', block);
+      }
+    });
+
+    this.eventService.addressCoinEvent.on('coin', async (addressCoin: CoinEvent) => {
+      try {
+        if (!this.stopped && this.io) {
+          const { coin, address } = addressCoin;
+          const { chain, network } = coin;
+          const sanitizedCoin = SanitizeWallet(coin);
+          this.io.sockets.in(`/${chain}/${network}/address`).emit(address, sanitizedCoin);
+          this.io.sockets.in(`/${chain}/${network}/inv`).emit('coin', sanitizedCoin);
+          if (!btgOnly && coin.wallets && coin.wallets.length) {
+            const objectIds = coin.wallets.map(w => new ObjectId(w));
+            const wallets = await WalletStorage.collection.find({ _id: { $in: objectIds } }).toArray();
+            for (const wallet of wallets) {
+              this.io.sockets.in(`/${chain}/${network}/wallets`).emit('coin', { pubKey: wallet.pubKey, coin });
+              this.io.sockets
+                .in(`/${chain}/${network}/${wallet.pubKey}`)
+                .emit('coin', { pubKey: wallet.pubKey, coin: sanitizedCoin });
+            }
+          }
+        }
+      } catch (err) {
+        logger.error('Error in addressCoinEvent handler:', err);
+      }
+    });
+  }
+
+  async signalBlock(block: BlockEvent) {
+    await EventStorage.signalBlock(block);
+  }
+
+  async signalTx(tx: TxEvent) {
+    await EventStorage.signalTx(tx);
+  }
+
+  async signalAddressCoin(payload: CoinEvent) {
+    await EventStorage.signalAddressCoin(payload);
+  }
+}
+
+export const Socket = new SocketService();

@@ -1,0 +1,94 @@
+{
+  "upstream": "spesmilo/electrumx 2.0.0 280cb339aa158e099eb936033eecd15719770651",
+  "core_reference": "BTCGPU Core 21.3 reference 4ca55feaad7958d24593f0980aca20784eb54ebc",
+  "headers": [
+    {
+      "network": "mainnet",
+      "height": 491406,
+      "fork_height": 491407,
+      "file": "mainnet-491406.hex",
+      "serialized_header_size": 141,
+      "source_archive": "btg-core31/fixtures-archive/mainnet-prefix491407-group01/mainnet-489363-491407-01/height-ordered.dat",
+      "source_archive_sha256": "d6d2cc41b36c464d1b577c4c1d227d184882c7b46386b5d953de38543748d458",
+      "source_first_height": 489363,
+      "sha256": "a7323221f14baefd246835c5a8590c5b4257d1666782e2c79b01a494a44d49ea",
+      "block_hash": "000000000000000000b23dfce1c518814ec15cc1416f5e72af1844c17d470244",
+      "size": 141
+    },
+    {
+      "network": "mainnet",
+      "height": 491407,
+      "fork_height": 491407,
+      "file": "mainnet-491407.hex",
+      "serialized_header_size": 1487,
+      "source_archive": "btg-core31/fixtures-archive/mainnet-prefix491407-group01/mainnet-489363-491407-01/height-ordered.dat",
+      "source_archive_sha256": "d6d2cc41b36c464d1b577c4c1d227d184882c7b46386b5d953de38543748d458",
+      "source_first_height": 489363,
+      "sha256": "7a9148ea72e61b6cc632ad2aa0eb6052f2033908e515eb060d6ad837d2a4960e",
+      "block_hash": "00069578d7a76f82b2c7117c1334c7efa0ee308c7b848cf37e1e6d948dbf5140",
+      "size": 1487
+    },
+    {
+      "network": "mainnet",
+      "height": 536199,
+      "fork_height": 491407,
+      "file": "mainnet-536199.hex",
+      "serialized_header_size": 1487,
+      "source_archive": "btg-core31/fixtures-archive/mainnet-prefix536245-group01/mainnet-531065-536245-01/height-ordered.dat",
+      "source_archive_sha256": "86892c4eb5e2a6e8bc830b10bbfa0e154c5d1a144700c15d57a02d78d91c1601",
+      "source_first_height": 531065,
+      "sha256": "566424f2b8283f962228ffa64c529316ba32386e93d7d844b699b4c8f4e47cd0",
+      "block_hash": "000000004a6cd579b132e0cb22254eaa2aa116d5dc8ec0ed007a061736e66104",
+      "size": 1487
+    },
+    {
+      "network": "mainnet",
+      "height": 536200,
+      "fork_height": 491407,
+      "file": "mainnet-536200.hex",
+      "serialized_header_size": 241,
+      "source_archive": "btg-core31/fixtures-archive/mainnet-prefix536245-group01/mainnet-531065-536245-01/height-ordered.dat",
+      "source_archive_sha256": "86892c4eb5e2a6e8bc830b10bbfa0e154c5d1a144700c15d57a02d78d91c1601",
+      "source_first_height": 531065,
+      "sha256": "917ec4ff4ca090a0d13edcedc3e7da315ff429870ad2c1f378735b19d7d423fb",
+      "block_hash": "00000008d7bf917fd958facc068bbe1ddae65a03f67b463adada2ee1cb9ea16f",
+      "size": 241
+    },
+    {
+      "network": "testnet-v3",
+      "height": 0,
+      "fork_height": 1,
+      "file": "testnet-v3-height-0.hex",
+      "serialized_header_size": 141,
+      "source_archive": "btg-core31/evidence/history-readiness/testnet-v3-archive-02/header-0-00000000e0781ebe-record0.hex",
+      "source_archive_sha256": "ec6febfe53048f5da84235254fa03162dbd4e140bf2f41b5611f5d26991a89e3",
+      "sha256": "a6db7e128c5f90b87468c0ca43b65cee35da82154e9e311b5cb22063409db03f",
+      "block_hash": "00000000e0781ebe24b91eedc293adfea2f557b53ec379e78959de3853e6f9f6",
+      "size": 141
+    },
+    {
+      "network": "testnet-v3",
+      "height": 6048,
+      "fork_height": 1,
+      "file": "testnet-v3-height-6048.hex",
+      "serialized_header_size": 1487,
+      "source_archive": "btg-core31/evidence/history-readiness/testnet-v3-archive-02/block-6048-000091d191c0a1e2-record6045.bin",
+      "source_archive_sha256": "431ca56fd8f4d72ed770bc111067cfd551a5c7134537533a23ca9d283f44cea6",
+      "sha256": "f59e7f659576908b08e13807c81c0de2df7225434751dd6944bda292689e8fba",
+      "block_hash": "000091d191c0a1e2c576d602d1cb8ca370449ebd71a34476aaca20dec8bc424d",
+      "size": 1487
+    },
+    {
+      "network": "testnet-v3",
+      "height": 14300,
+      "fork_height": 1,
+      "file": "testnet-v3-height-14300.hex",
+      "serialized_header_size": 241,
+      "source_archive": "btg-core31/evidence/history-readiness/testnet-v3-archive-02/header-14300-0004171c096c6a77-record14292.hex",
+      "source_archive_sha256": "239ee78824c7dfcf459138df475278aa06f86dba494edb6ba8f27156b7c48aba",
+      "sha256": "4cc9f84512c1407e1807441606dab1d0a87896c018e3d5776e059b1433df5f60",
+      "block_hash": "0004171c096c6a77949455d57399f2c9eeadec83bbe4307cf7db00b2369da39a",
+      "size": 241
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+ARG NODE_IMAGE=node@sha256:de170b39439eb0e5a3444ad7d60b015614a381e10fecae2e30ec9e735122f38d
+FROM ${NODE_IMAGE} AS btg-deps
+WORKDIR /opt/bitcore/packages
+COPY packages/bitcore-lib-btg/package*.json ./bitcore-lib-btg/
+COPY packages/bitcore-p2p-btg/package*.json ./bitcore-p2p-btg/
+RUN cd bitcore-lib-btg && npm ci --omit=dev --ignore-scripts --no-audit
+RUN cd bitcore-p2p-btg && npm ci --omit=dev --ignore-scripts --no-audit
+COPY packages/bitcore-lib-btg/index.js packages/bitcore-lib-btg/LICENSE ./bitcore-lib-btg/
+COPY packages/bitcore-lib-btg/lib ./bitcore-lib-btg/lib
+COPY packages/bitcore-p2p-btg/index.js packages/bitcore-p2p-btg/LICENSE ./bitcore-p2p-btg/
+COPY packages/bitcore-p2p-btg/lib ./bitcore-p2p-btg/lib
+
+FROM btg-deps AS compile
+COPY packages/bitcore-node/package*.json ./bitcore-node/
+RUN cd bitcore-node && npm ci --ignore-scripts --no-audit
+COPY packages/bitcore-node ./bitcore-node
+RUN cd bitcore-node && npm run build:prod
+
+FROM compile AS test
+COPY bitcore-test.config.json /opt/bitcore/bitcore.config.json
+COPY packages/bitcore-lib-btg/.mocharc.btg.json ./bitcore-lib-btg/
+COPY packages/bitcore-lib-btg/test ./bitcore-lib-btg/test
+COPY packages/bitcore-p2p-btg/test ./bitcore-p2p-btg/test
+RUN cd bitcore-lib-btg && npm ci --ignore-scripts --no-audit && npm test
+RUN cd bitcore-p2p-btg && npm ci --ignore-scripts --no-audit && npm test
+RUN cd bitcore-node && npm run test:unit
+
+FROM btg-deps AS insight
+ARG BTG_INSIGHT_NETWORK=regtest
+COPY packages/insight/package*.json ./insight/
+RUN cd insight && npm ci --ignore-scripts --no-audit
+COPY packages/insight ./insight
+RUN cd insight && CI=true npm test -- --watchAll=false --runInBand && REACT_APP_BTG_NETWORK="$BTG_INSIGHT_NETWORK" npm run build
+
+FROM btg-deps AS runtime-deps
+WORKDIR /opt/bitcore/packages/bitcore-node/deploy/btg
+COPY packages/bitcore-node/deploy/btg/package*.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit
+
+FROM ${NODE_IMAGE} AS runtime
+LABEL org.opencontainers.image.title="Bitcore Bitcoin Gold explorer"
+LABEL org.opencontainers.image.version="11.6.0-btg.4"
+LABEL org.opencontainers.image.source="https://github.com/bitpay/bitcore"
+COPY --from=runtime-deps --chown=node:node /opt/bitcore /opt/bitcore
+WORKDIR /opt/bitcore/packages/bitcore-node/deploy/btg
+COPY --from=compile --chown=node:node /opt/bitcore/packages/bitcore-node/build/src ./build/src
+ENV NODE_ENV=production
+USER node
+CMD ["node", "build/src/server-btg.js"]

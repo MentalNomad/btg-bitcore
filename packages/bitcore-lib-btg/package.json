@@ -1,0 +1,52 @@
+{
+  "name": "@bitpay-labs/bitcore-lib-btg",
+  "version": "11.6.0-btg.2",
+  "private": true,
+  "description": "Bitcoin Gold library for the modern Bitcore BTG candidate.",
+  "author": "BitPay <dev@bitpay.com>",
+  "main": "index.js",
+  "scripts": {
+    "test": "mocha --config .mocharc.btg.json",
+    "test:ci": "npm test"
+  },
+  "keywords": [
+    "bitcoin",
+    "transaction",
+    "address",
+    "p2p",
+    "ecies",
+    "cryptocurrency",
+    "blockchain",
+    "payment",
+    "bip21",
+    "bip32",
+    "bip37",
+    "bip69",
+    "bip70",
+    "multisig"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bitpay/bitcore/tree/master/packages/bitcore-lib"
+  },
+  "browser": {
+    "request": "browser-request"
+  },
+  "dependencies": {
+    "bech32": "=2.0.0",
+    "bn.js": "4.12.5",
+    "bs58": "6.0.0",
+    "buffer-compare": "=1.1.1",
+    "elliptic": "6.6.1",
+    "inherits": "=2.0.1",
+    "lodash": "4.18.1"
+  },
+  "devDependencies": {
+    "chai": "4.5.0",
+    "mocha": "12.0.3",
+    "sinon": "7.5.0"
+  },
+  "license": "MIT",
+  "bitcoreBaseGitHead": "20bca1a32d05efddaaf8d1ca40b97a0bbc5401e6",
+  "btgDonorGitHead": "0474a3ab63aa0a039d73469652fe899af2b264e6"
+}

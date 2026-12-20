@@ -1,0 +1,32 @@
+{
+  "name": "@bitpay-labs/bitcore-p2p-btg",
+  "version": "11.6.0-btg.2",
+  "private": true,
+  "description": "Interface to the Bitcoin Gold P2P network for modern Bitcore",
+  "main": "index.js",
+  "scripts": {
+    "test": "mocha --recursive test",
+    "test:ci": "npm test"
+  },
+  "keywords": [
+    "bitcoin",
+    "bitcore"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bitpay/bitcore/tree/master/packages/bitcore-p2p"
+  },
+  "dependencies": {
+    "@bitpay-labs/bitcore-lib-btg": "file:../bitcore-lib-btg",
+    "bloom-filter": "^0.2.0",
+    "bl": "6.1.6"
+  },
+  "devDependencies": {
+    "chai": "1.10.0",
+    "mocha": "12.0.3",
+    "sinon": "1.17.7"
+  },
+  "license": "MIT",
+  "bitcoreBaseGitHead": "20bca1a32d05efddaaf8d1ca40b97a0bbc5401e6",
+  "btgDonorGitHead": "0474a3ab63aa0a039d73469652fe899af2b264e6"
+}
