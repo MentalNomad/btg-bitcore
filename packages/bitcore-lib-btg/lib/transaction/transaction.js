@@ -29,6 +29,8 @@ var Script = require('../script');
 var PrivateKey = require('../privatekey');
 var BN = require('../crypto/bn');
 
+const BTG_TAPROOT_DISABLED = 'Bitcoin Gold Taproot signing and verification are not qualified';
+
 /**
  * Represents a transaction, a set of inputs and outputs to change ownership of tokens
  *
@@ -693,7 +695,7 @@ Transaction.prototype._selectInputType = function(utxo, pubkeys, threshold) {
   } else if (utxo.script.isPublicKeyHashOut() || utxo.script.isWitnessPublicKeyHashOut() || utxo.script.isScriptHashOut()) {
     clazz = PublicKeyHashInput;
   } else if (utxo.script.isTaproot()) {
-    clazz = TaprootInput;
+    throw new Error(BTG_TAPROOT_DISABLED);
   } else if (utxo.script.isPublicKeyOut()) {
     clazz = PublicKeyInput;
   } else {
@@ -1336,7 +1338,7 @@ Transaction.prototype.checkEcdsaSignature = function(sig, pubkey, nin, subscript
   scriptCodeWriter.write(subscriptBuffer);
 
   var satoshisBuffer;
-  if (satoshis) {
+  if (satoshis !== undefined && satoshis !== null) {
     $.checkState(JSUtil.isNaturalNumber(satoshis), 'satoshis needs to be a natural number');
     satoshisBuffer = new BufferWriter().writeUInt64LEBN(new BN(satoshis)).toBuffer();
   } else {
@@ -1364,6 +1366,8 @@ Transaction.prototype.checkEcdsaSignature = function(sig, pubkey, nin, subscript
  * @returns {Boolean}
  */
 Transaction.prototype.checkSchnorrSignature = function(sig, pubkey, nin, sigversion, execdata) {
+  throw new Error(BTG_TAPROOT_DISABLED);
+  /* istanbul ignore next -- disabled until BTG Taproot is independently qualified */
   if ($.isType(pubkey, 'PublicKey')) {
     pubkey = pubkey.point.x.toBuffer();
   }
@@ -1413,7 +1417,8 @@ Transaction.prototype.verifySignature = function(sig, pubkey, nin, subscript, si
       return this.checkSchnorrSignature(sig, pubkey, nin, sigversion, execdata);
     case Signature.Version.BASE:
     default:
-      return Sighash.verify(this, sig, pubkey, nin, subscript);
+      var amountBN = satoshis != null ? new BN(satoshis) : this.inputs[nin].output._satoshisBN;
+      return Sighash.verify(this, sig, pubkey, nin, subscript, amountBN);
   }
 };
 

@@ -9,9 +9,76 @@ const BN = require('../crypto/bn');
 const Hash = require('../crypto/hash');
 const ECDSA = require('../crypto/ecdsa');
 const $ = require('../util/preconditions');
+const BufferUtil = require('../util/buffer');
 
 const SIGHASH_SINGLE_BUG = '0000000000000000000000000000000000000000000000000000000000000001';
 const BITS_64_ON = 'ffffffffffffffff';
+const FORK_ID = 79;
+
+function forkIdSighash(transaction, sighashType, inputNumber, subscript, satoshisBN) {
+  $.checkArgument(sighashType & Signature.SIGHASH_FORKID,
+    'Bitcoin Gold signatures must use SIGHASH_FORKID');
+  $.checkArgument(satoshisBN instanceof BN,
+    'Bitcoin Gold ForkID signatures require the spent output amount');
+  $.checkArgument(inputNumber >= 0 && inputNumber < transaction.inputs.length,
+    'inputNumber is out of range');
+
+  const input = transaction.inputs[inputNumber];
+  let hashPrevouts = BufferUtil.emptyBuffer(32);
+  let hashSequence = BufferUtil.emptyBuffer(32);
+  let hashOutputs = BufferUtil.emptyBuffer(32);
+
+  if (!(sighashType & Signature.SIGHASH_ANYONECANPAY)) {
+    const writer = new BufferWriter();
+    for (const txInput of transaction.inputs) {
+      writer.writeReverse(txInput.prevTxId);
+      writer.writeUInt32LE(txInput.outputIndex);
+    }
+    hashPrevouts = Hash.sha256sha256(writer.toBuffer());
+  }
+
+  if (!(sighashType & Signature.SIGHASH_ANYONECANPAY) &&
+      (sighashType & 31) !== Signature.SIGHASH_SINGLE &&
+      (sighashType & 31) !== Signature.SIGHASH_NONE) {
+    const writer = new BufferWriter();
+    for (const txInput of transaction.inputs) {
+      writer.writeUInt32LE(txInput.sequenceNumber);
+    }
+    hashSequence = Hash.sha256sha256(writer.toBuffer());
+  }
+
+  if ((sighashType & 31) !== Signature.SIGHASH_SINGLE &&
+      (sighashType & 31) !== Signature.SIGHASH_NONE) {
+    const writer = new BufferWriter();
+    for (const output of transaction.outputs) {
+      output.toBufferWriter(writer);
+    }
+    hashOutputs = Hash.sha256sha256(writer.toBuffer());
+  } else if ((sighashType & 31) === Signature.SIGHASH_SINGLE &&
+             inputNumber < transaction.outputs.length) {
+    const writer = new BufferWriter();
+    transaction.outputs[inputNumber].toBufferWriter(writer);
+    hashOutputs = Hash.sha256sha256(writer.toBuffer());
+  }
+
+  subscript = new Script(subscript);
+  const scriptBuffer = subscript.toBuffer();
+  const writer = new BufferWriter();
+  writer.writeInt32LE(transaction.version);
+  writer.write(hashPrevouts);
+  writer.write(hashSequence);
+  writer.writeReverse(input.prevTxId);
+  writer.writeUInt32LE(input.outputIndex);
+  writer.writeVarintNum(scriptBuffer.length);
+  writer.write(scriptBuffer);
+  writer.writeUInt64LEBN(satoshisBN);
+  writer.writeUInt32LE(input.sequenceNumber);
+  writer.write(hashOutputs);
+  writer.writeUInt32LE(transaction.nLockTime);
+  writer.writeUInt32LE(((FORK_ID << 8) | sighashType) >>> 0);
+
+  return new BufferReader(Hash.sha256sha256(writer.toBuffer())).readReverse();
+}
 
 /**
  * Returns a buffer of length 32 bytes with the hash that needs to be signed
@@ -26,9 +93,14 @@ const BITS_64_ON = 'ffffffffffffffff';
  *   which is why the Sighash.sign() method passes { endian: 'little' } to ECDSA.sign(),
  *   but you're signing the sighash manually, you should call .reverse() first.
  */
-function sighash(transaction, sighashType, inputNumber, subscript) {
+function sighash(transaction, sighashType, inputNumber, subscript, satoshisBN) {
   const Transaction = require('./transaction');
   const Input = require('./input');
+
+  if (sighashType & Signature.SIGHASH_FORKID) {
+    return forkIdSighash(transaction, sighashType, inputNumber, subscript, satoshisBN);
+  }
+  throw new Error('Bitcoin Gold signatures must use SIGHASH_FORKID');
 
   // Convert a string to a number
   inputNumber = parseInt(inputNumber);
@@ -105,8 +177,8 @@ function sighash(transaction, sighashType, inputNumber, subscript) {
  * @param {Script} subscript
  * @return {Signature}
  */
-function sign(transaction, privateKey, sighashType, inputIndex, subscript) {
-  const hashbuf = sighash(transaction, sighashType, inputIndex, subscript);
+function sign(transaction, privateKey, sighashType, inputIndex, subscript, satoshisBN) {
+  const hashbuf = sighash(transaction, sighashType, inputIndex, subscript, satoshisBN);
   const sig = ECDSA.sign(hashbuf, privateKey, { endian: 'little' });
   sig.nhashtype = sighashType;
   return sig;
@@ -123,11 +195,11 @@ function sign(transaction, privateKey, sighashType, inputIndex, subscript) {
  * @param {Script} subscript
  * @return {boolean}
  */
-function verify(transaction, signature, publicKey, inputIndex, subscript) {
+function verify(transaction, signature, publicKey, inputIndex, subscript, satoshisBN) {
   $.checkArgument(transaction != null, 'transaction cannot be nullish');
   $.checkArgument(signature != null && signature.nhashtype != null, 'signature and signature.nhashtype cannot be nullish');
 
-  let hashbuf = sighash(transaction, signature.nhashtype, inputIndex, subscript);
+  let hashbuf = sighash(transaction, signature.nhashtype, inputIndex, subscript, satoshisBN);
   return ECDSA.verify(hashbuf, signature, publicKey, { endian: 'little' });
 };
 
@@ -137,5 +209,6 @@ function verify(transaction, signature, publicKey, inputIndex, subscript) {
 module.exports = {
   sighash: sighash,
   sign: sign,
-  verify: verify
+  verify: verify,
+  FORK_ID: FORK_ID
 };

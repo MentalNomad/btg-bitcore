@@ -70,6 +70,8 @@ function is(str) {
  * @param {string} data.bech32prefix - The native segwit prefix
  * @param {Number} data.xpubkey - The extended public key magic
  * @param {Number} data.xprivkey - The extended private key magic
+ * @param {Number} data.forkHeight - First height using BTG's extended header and ForkID rules
+ * @param {Number} data.equihashForkHeight - First height using Equihash 144,5
  * @param {Array}  data.variants - An array of variants
  * @param {string} data.variants.name - The name of the variant
  * @param {Number} data.variants.networkMagic - The network magic number
@@ -89,7 +91,10 @@ function addNetwork(data) {
     scripthash: data.scripthash,
     bech32prefix: data.bech32prefix,
     xpubkey: data.xpubkey,
-    xprivkey: data.xprivkey
+    xprivkey: data.xprivkey,
+    forkHeight: data.forkHeight,
+    equihashForkHeight: data.equihashForkHeight,
+    challengeHash: data.challengeHash
   });
 
   if (data.networkMagic) {
@@ -166,21 +171,21 @@ addNetwork({
   name: 'livenet',
   alias: 'mainnet',
   is,
-  pubkeyhash: 0x00,
+  pubkeyhash: 0x26,
   privatekey: 0x80,
-  scripthash: 0x05,
-  bech32prefix: 'bc',
+  scripthash: 0x17,
+  bech32prefix: 'btg',
   xpubkey: 0x0488b21e,
   xprivkey: 0x0488ade4,
-  networkMagic: 0xf9beb4d9,
-  port: 8333,
+  forkHeight: 491407,
+  equihashForkHeight: 536200,
+  networkMagic: 0xe1476d44,
+  port: 8338,
   dnsSeeds: [
-    'seed.bitcoin.sipa.be',
-    'dnsseed.bluematt.me',
-    'dnsseed.bitcoin.dashjr.org',
-    'seed.bitcoinstats.com',
-    'seed.bitnodes.io',
-    'bitseed.xf2.org'
+    'eu-dnsseed.bitcoingold-official.org',
+    'dnsseed.btgofficial.org',
+    'dnsseed.bitcoingold.dev',
+    'dnsseed.4btg.org'
   ]
 });
 
@@ -192,50 +197,24 @@ var livenet = get('livenet');
 
 addNetwork({
   name: 'testnet',
-  alias: 'testnet',
+  alias: 'testnet3',
   is,
   pubkeyhash: 0x6f,
   privatekey: 0xef,
   scripthash: 0xc4,
-  bech32prefix: 'tb',
+  bech32prefix: 'tbtg',
   xpubkey: 0x043587cf,
   xprivkey: 0x04358394,
-  variants: [{
-    name: 'testnet3',
-    networkMagic: 0x0b110907,
-    port: 18333,
-    dnsSeeds: [
-      'testnet-seed.bitcoin.petertodd.org',
-      'testnet-seed.bluematt.me',
-      'testnet-seed.alexykot.me',
-      'testnet-seed.bitcoin.schildbach.de'
-    ]
-  }, {
-    name: 'signet',
-    networkMagic: 0x0a03cf40,
-    port: 38333,
-    dnsSeeds: [
-      '178.128.221.177',
-      '103.16.128.63',
-      '153.126.143.201',
-      '192.241.163.142'
-    ]
-  }, {
-    name: 'testnet4',
-    networkMagic: 0x1c163f28,
-    port: 48333,
-    dnsSeeds: [
-      '18.189.156.102',
-      '18.201.207.55',
-      '51.158.248.8',
-      '57.128.176.163',
-      '82.67.102.15',
-      '88.99.248.50',
-      '95.217.73.162',
-      '103.99.171.212',
-      '103.165.192.210',
-    ]
-  }]
+  forkHeight: 1,
+  equihashForkHeight: 14300,
+  networkMagic: 0xe2486e45,
+  port: 18338,
+  dnsSeeds: [
+    'eu-test-dnsseed.bitcoingold-official.org',
+    'test-dnsseed.btgofficial.org',
+    'test-dnsseed.bitcoingold.dev',
+    'tdnsseed.4btg.org'
+  ]
 });
 
 /**
@@ -243,8 +222,7 @@ addNetwork({
  * @member Networks#testnet
  */
 var testnet = get('testnet');
-var testnet3 = get('testnet3');
-var signet = get('signet');
+var testnet3 = testnet;
 
 addNetwork({
   name: 'regtest',
@@ -253,9 +231,11 @@ addNetwork({
   pubkeyhash: 0x6f,
   privatekey: 0xef,
   scripthash: 0xc4,
-  bech32prefix: 'bcrt',
+  bech32prefix: 'btgrt',
   xpubkey: 0x043587cf,
   xprivkey: 0x04358394,
+  forkHeight: 2000,
+  equihashForkHeight: 2001,
   networkMagic: 0xfabfb5da,
   port: 18444,
   dnsSeeds: []
@@ -266,6 +246,44 @@ addNetwork({
  * @member Networks#regtest
  */
 var regtest = get('regtest');
+var notarynetNetworks = {};
+
+// Notarynet has its own message magic derived from the serialized challenge
+// vector. Keep the network object per worker so private challenge overrides
+// never mutate the shared BTG network definitions.
+function compactSize(value) {
+  if (value < 0xfd) return Buffer.from([value]);
+  if (value <= 0xffff) {
+    const out = Buffer.alloc(3); out[0] = 0xfd; out.writeUInt16LE(value, 1); return out;
+  }
+  throw new Error('Notarynet challenge script is too large');
+}
+
+function challengeNetwork(challengeScript = '51') {
+  if (typeof challengeScript !== 'string' || challengeScript.length % 2 || !/^(?:[0-9a-f]{2})*$/i.test(challengeScript)) {
+    throw new Error('notarynetChallenge must be an even-length hex script');
+  }
+  const script = Buffer.from(challengeScript, 'hex');
+  if (script.length === 0 || script.length > 10000) throw new Error('notarynetChallenge must contain 1 to 10000 bytes');
+  const serialized = Buffer.concat([compactSize(script.length), script]);
+  const firstHash = require('crypto').createHash('sha256').update(serialized).digest();
+  const hash = require('crypto').createHash('sha256').update(firstHash).digest();
+  const magic = hash.readUInt32BE(0);
+  const existing = get('notarynet');
+  const displayedHash = Buffer.from(hash).reverse().toString('hex');
+  const name = challengeScript.toLowerCase() === '51' ? 'notarynet' : `notarynet-${hash.toString('hex').slice(0, 8)}`;
+  if (notarynetNetworks[displayedHash]) return notarynetNetworks[displayedHash];
+  if (existing && existing.challengeHash === displayedHash) return existing;
+  notarynetNetworks[displayedHash] = addNetwork({
+    name, alias: name, is,
+    pubkeyhash: 111, privatekey: 239, scripthash: 196,
+    bech32prefix: 'tnbtg', xpubkey: 0x043587cf, xprivkey: 0x04358394,
+    forkHeight: 1, equihashForkHeight: 1,
+    networkMagic: magic, port: 38438, dnsSeeds: [], challengeHash: displayedHash
+  });
+  return notarynetNetworks[displayedHash];
+}
+var notarynet = challengeNetwork();
 
 /**
  * @function
@@ -298,8 +316,9 @@ module.exports = {
   mainnet: livenet,
   testnet: testnet,
   testnet3: testnet3,
-  signet: signet,
   regtest: regtest,
+  notarynet: notarynet,
+  createNotarynet: challengeNetwork,
   get: get,
   enableRegtest: enableRegtest,
   disableRegtest: disableRegtest

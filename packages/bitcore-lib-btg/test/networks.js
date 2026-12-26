@@ -123,25 +123,50 @@ describe('Networks', function() {
     expect(fn).to.throw(TypeError)
   });
 
-  it('should have not have network magic or port for testnet', function() {
-    var testnet = networks.get('testnet');
-    var buffUtil = require('../lib/util/buffer');
-    buffUtil.isBuffer(testnet.networkMagic).should.equal(false);
-    isNaN(testnet.port).should.equal(true);
+  // Bitcoin Gold Core 21.3 src/chainparams.cpp, rather than Bitcoin's testnet variants.
+  for (const [name, magic, port] of [
+    ['mainnet', 'e1476d44', 8338],
+    ['testnet3', 'e2486e45', 18338],
+    ['regtest', 'fabfb5da', 18444]
+  ]) {
+    it(`pins BTG ${name} network identity`, function() {
+      const network = networks.get(name);
+      expect(network.networkMagic.toString('hex')).to.equal(magic);
+      expect(network.port).to.equal(port);
+    });
+  }
+
+  it('treats testnet and testnet3 as aliases and does not select Bitcoin signet', function() {
+    expect(networks.get('testnet')).to.equal(networks.get('testnet3'));
+    expect(networks.get('signet')).to.equal(undefined);
   });
 
-  it('should have network magic and port for testnet variant "testnet3"', function() {
-    var testnet = networks.get('testnet3');
-    var buffUtil = require('../lib/util/buffer');
-    buffUtil.isBuffer(testnet.networkMagic).should.equal(true);
-    isNaN(testnet.port).should.equal(false);
-  });
-
-  it('should have network magic and port for testnet variant "signet"', function() {
-    var testnet = networks.get('signet');
-    var buffUtil = require('../lib/util/buffer');
-    buffUtil.isBuffer(testnet.networkMagic).should.equal(true);
-    isNaN(testnet.port).should.equal(false);
+  it('defines notarynet parameters and derives magic from CompactSize challenge framing', function() {
+    const before = networks.testnet;
+    const notarynet = networks.get('notarynet');
+    expect(notarynet.networkMagic.toString('hex')).to.equal('54d26fbd');
+    expect(notarynet.port).to.equal(38438);
+    expect(notarynet.dnsSeeds).to.deep.equal([]);
+    expect(notarynet.pubkeyhash).to.equal(111);
+    expect(notarynet.scripthash).to.equal(196);
+    expect(notarynet.privatekey).to.equal(239);
+    expect(notarynet.bech32prefix).to.equal('tnbtg');
+    expect(notarynet.xpubkey).to.equal(0x043587cf);
+    expect(notarynet.xprivkey).to.equal(0x04358394);
+    expect(notarynet.forkHeight).to.equal(1);
+    expect(notarynet.equihashForkHeight).to.equal(1);
+    expect(notarynet.challengeHash).to.equal('c859b857f45f24c6d4bf1d79993edd4a15877ee272d6dc0f93b479b4bd6fd254');
+    const custom = networks.createNotarynet('51aa');
+    expect(custom.networkMagic.toString('hex')).not.to.equal(notarynet.networkMagic.toString('hex'));
+    const longScript = Buffer.alloc(253);
+    const challenge = Buffer.concat([Buffer.from([0xfd, 0xfd, 0x00]), longScript]);
+    const first = require('crypto').createHash('sha256').update(challenge).digest();
+    const framedMagic = require('crypto').createHash('sha256').update(first).digest().subarray(0, 4).toString('hex');
+    expect(networks.createNotarynet(longScript.toString('hex')).networkMagic.toString('hex')).to.equal(framedMagic);
+    expect(() => networks.createNotarynet('')).to.throw('1 to 10000 bytes');
+    expect(() => networks.createNotarynet('00'.repeat(10001))).to.throw('1 to 10000 bytes');
+    expect(networks.testnet).to.equal(before);
+    expect(networks.testnet.networkMagic.toString('hex')).to.equal('e2486e45');
   });
 
 });

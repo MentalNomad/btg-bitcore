@@ -2,7 +2,7 @@
 
 const Message = require('../message');
 const inherits = require('util').inherits;
-const bitcore = require('@bitpay-labs/bitcore-lib');
+const bitcore = require('@bitpay-labs/bitcore-lib-btg');
 
 const $ = bitcore.util.preconditions;
 const _ = bitcore.deps._;
@@ -32,6 +32,7 @@ BlockMessage.prototype.setPayload = function(payload) {
   } else {
     this.block = this.Block.fromBuffer(payload);
   }
+  this.block.header.setNetwork(this.network);
 };
 
 BlockMessage.prototype.getPayload = function() {

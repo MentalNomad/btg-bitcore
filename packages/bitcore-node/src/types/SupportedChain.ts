@@ -1,6 +1,7 @@
 export const SupportedChainSet = {
   BTC: true,
-  BCH: true
+  BCH: true,
+  BTG: true
 };
 
 export type SupportedChain = keyof typeof SupportedChainSet;

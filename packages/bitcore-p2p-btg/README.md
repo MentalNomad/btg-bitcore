@@ -1,51 +1,28 @@
-# Bitcore P2P
+# Bitcoin Gold peer messages
 
-[![NPM Package](https://img.shields.io/npm/v/@bitpay-labs/bitcore-p2p.svg?style=flat-square)](https://www.npmjs.org/package/@bitpay-labs/bitcore-p2p)
-[![Build Status](https://img.shields.io/travis/bitpay/bitcore-p2p.svg?branch=master&style=flat-square)](https://travis-ci.org/bitpay/bitcore-p2p)
-[![Coverage Status](https://img.shields.io/coveralls/bitpay/bitcore-p2p.svg?style=flat-square)](https://coveralls.io/r/bitpay/bitcore-p2p?branch=master)
+`@bitpay-labs/bitcore-p2p-btg` is a private workspace package at
+`11.6.0-btg.2`. It uses the sibling [BTG library](../bitcore-lib-btg/README.md)
+through a file dependency. The BitPay base is `20bca1a`, the historical BTG
+donor is `0474a3a` and the first-address argument check incorporates
+BitPay `4c4fc8e58`. The package propagates the selected network to ordinary
+blocks, headers and filtered blocks.
 
-**The peer-to-peer networking protocol for BTC.**
-
-`bitcore-p2p` adds [Bitcoin protocol](https://en.bitcoin.it/wiki/Protocol_documentation) support for Bitcore.
-
-See [the main bitcore repo](https://github.com/bitpay/bitcore) for more information.
-
-## Getting Started
+From the [monorepo root](../../README.md) on Linux with Node 22.23.4, install
+the sibling first. The example parses a captured header without contacting peers.
 
 ```sh
-npm install @bitpay-labs/bitcore-p2p
+(cd packages/bitcore-lib-btg && npm ci --ignore-scripts --no-audit)
+cd packages/bitcore-p2p-btg
+npm ci --ignore-scripts --no-audit
+npm test
+node -e "const n = require('@bitpay-labs/bitcore-lib-btg').Networks.testnet3; const m = new (require('.').Messages)({network:n}); const h = require('fs').readFileSync('test/data/btg-history/testnet-v3-height-14300.hex', 'utf8').trim(); console.log(m.Headers.fromBuffer(Buffer.from('01'+h+'00','hex')).headers[0].hash)"
 ```
 
-In order to connect to the Bitcoin network, you'll need to know the IP address of at least one node of the network, or use [Pool](./docs/pool.md) to discover peers using a DNS seed.
-
-```javascript
-var Peer = require('@bitpay-labs/bitcore-p2p').Peer;
-
-var peer = new Peer({host: '127.0.0.1'});
-
-peer.on('ready', function() {
-  // peer info
-  console.log(peer.version, peer.subversion, peer.bestHeight);
-});
-peer.on('disconnect', function() {
-  console.log('connection closed');
-});
-peer.connect();
-```
-
-Then, you can get information from other peers by using:
-
-```javascript
-// handle events
-peer.on('inv', function(message) {
-  // message.inventory[]
-});
-peer.on('tx', function(message) {
-  // message.transaction
-});
-```
-
-Take a look at this [guide](./docs/peer.md) on the usage of the `Peer` class.
+The ID starts with `0004171c096c6a77`. See the [fixture notes](test/data/btg-history/README.md).
+The recursive tests cover packet framing and BTG history. Live local tests
+use trusted Core peers. For private notarynet, derive the network with
+`Networks.createNotarynet(challengeHex)` and verify the RPC identity before
+connecting. Full public Testnet3 synchronization remains unqualified.
 
 ## Contributing
 

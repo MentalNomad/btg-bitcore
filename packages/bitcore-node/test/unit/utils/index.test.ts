@@ -1,4 +1,4 @@
-import { ObjectID } from 'mongodb';
+import { ObjectId } from 'mongodb';
 import * as utils from '../../../src/utils';
 import { expect } from 'chai';
 
@@ -62,26 +62,26 @@ describe('Utils', function() {
   describe('uniqBy', function() {
     it('should remove the redundant mongo object pairs without messing with order', function() {
       const objectIds = [
-        new ObjectID('56d6a232ead1dc6e4f565e78'),
+        new ObjectId('56d6a232ead1dc6e4f565e78'),
         // redundant pair
-        new ObjectID('65e7573610d3fa8bc4930869'),
-        new ObjectID('65e7573610d3fa8bc4930869'),
+        new ObjectId('65e7573610d3fa8bc4930869'),
+        new ObjectId('65e7573610d3fa8bc4930869'),
 
-        new ObjectID('6f0d45b6dfeafa40f958afbf'),
+        new ObjectId('6f0d45b6dfeafa40f958afbf'),
 
         // redundant pair
-        new ObjectID('e3b4cff2794d399d10f0a683'),
-        new ObjectID('e3b4cff2794d399d10f0a683'), 
+        new ObjectId('e3b4cff2794d399d10f0a683'),
+        new ObjectId('e3b4cff2794d399d10f0a683'),
 
-        new ObjectID('d6faff1f3d1ea0cd1ed847a3')
+        new ObjectId('d6faff1f3d1ea0cd1ed847a3')
       ];
       const result = utils.uniqBy(objectIds, id => id.toHexString());
       const expectedResult = [
-        new ObjectID('56d6a232ead1dc6e4f565e78'),
-        new ObjectID('65e7573610d3fa8bc4930869'),
-        new ObjectID('6f0d45b6dfeafa40f958afbf'),
-        new ObjectID('e3b4cff2794d399d10f0a683'), 
-        new ObjectID('d6faff1f3d1ea0cd1ed847a3')
+        new ObjectId('56d6a232ead1dc6e4f565e78'),
+        new ObjectId('65e7573610d3fa8bc4930869'),
+        new ObjectId('6f0d45b6dfeafa40f958afbf'),
+        new ObjectId('e3b4cff2794d399d10f0a683'),
+        new ObjectId('d6faff1f3d1ea0cd1ed847a3')
       ];
       expect(result).deep.equal(expectedResult);
     });
@@ -89,15 +89,15 @@ describe('Utils', function() {
     it('should remove all but one mongo object if all are redundant', function() {
       const objectIds = [
         // all redundant
-        new ObjectID('56d6a232ead1dc6e4f565e78'),
-        new ObjectID('56d6a232ead1dc6e4f565e78'),
-        new ObjectID('56d6a232ead1dc6e4f565e78'),
-        new ObjectID('56d6a232ead1dc6e4f565e78'),
-        new ObjectID('56d6a232ead1dc6e4f565e78')
+        new ObjectId('56d6a232ead1dc6e4f565e78'),
+        new ObjectId('56d6a232ead1dc6e4f565e78'),
+        new ObjectId('56d6a232ead1dc6e4f565e78'),
+        new ObjectId('56d6a232ead1dc6e4f565e78'),
+        new ObjectId('56d6a232ead1dc6e4f565e78')
       ];
       const result = utils.uniqBy(objectIds, id => id.toHexString());
       const expectedResult = [
-        new ObjectID('56d6a232ead1dc6e4f565e78')
+        new ObjectId('56d6a232ead1dc6e4f565e78')
       ];
       expect(result).deep.equal(expectedResult);
     });
@@ -256,11 +256,11 @@ describe('Utils', function() {
 
     it('should handle null, undefined, NaN, objects and strings', function() {
       const array = 
-        [NaN, NaN, new ObjectID('6f0d45b6dfeafa40f958afbf'), undefined, 
+        [NaN, NaN, new ObjectId('6f0d45b6dfeafa40f958afbf'), undefined,
           'bitcoin', null, 'bitcoin', undefined, 'txs', null];
       const result = utils.uniq(array);
       const expectedResult = 
-        [NaN, new ObjectID('6f0d45b6dfeafa40f958afbf'), undefined, 'bitcoin', null, 'txs'];
+        [NaN, new ObjectId('6f0d45b6dfeafa40f958afbf'), undefined, 'bitcoin', null, 'txs'];
       expect(result).deep.equal(expectedResult);
     });
   });

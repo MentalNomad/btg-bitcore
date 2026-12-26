@@ -2,7 +2,7 @@
 
 const Message = require('../message');
 const inherits = require('util').inherits;
-const bitcore = require('@bitpay-labs/bitcore-lib');
+const bitcore = require('@bitpay-labs/bitcore-lib-btg');
 const utils = require('../utils');
 const packageInfo = require('../../../package.json');
 
@@ -35,7 +35,9 @@ function VersionMessage(arg, options) {
   this.command = 'version';
   this.version = arg.version || options.protocolVersion;
   this.nonce = arg.nonce || utils.getNonce();
-  this.services = arg.services || new BN(1, 10);
+  // NODE_NETWORK | NODE_WITNESS. BTG has used SegWit transaction
+  // serialization since launch, so peers must know that we can receive it.
+  this.services = arg.services || new BN(9, 10);
   this.timestamp = arg.timestamp || new Date();
   this.subversion = arg.subversion || '/bitcore:' + packageInfo.version + '/';
   this.startHeight = arg.startHeight || 0;

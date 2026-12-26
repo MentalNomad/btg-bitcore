@@ -1,5 +1,36 @@
 # Bitcore Monorepo
 
+## BTG contributor and upstream credit
+
+[MentalNomad](https://github.com/MentalNomad) is the contributor of this Bitcoin Gold adaptation and source snapshot. GPT Astra performed substantial coding work on the BTG changes. The bulk of the code was forked from [BitPay’s Bitcore](https://github.com/bitpay/bitcore), whose authors retain credit for their work. Upstream copyright and licensing notices are retained; see [LICENSE](LICENSE). This snapshot was prepared on 2026-12-19 and is not an official upstream or Bitcoin Gold release.
+
+## Bitcoin Gold explorer candidate
+
+This branch builds a private BTG explorer on BitPay 11.6.0 (`20bca1a`).
+It includes selected [11.11.10](https://github.com/bitpay/bitcore/tree/4c4fc8e5813608c27d4657c8f5c0da38545fe32b)
+fixes. The full upstream upgrade would change the Node requirement and
+overlap local storage, networking and dependency changes. Use this checkout
+with Docker on Linux AMD64. The general BitPay instructions below describe
+the upstream products.
+
+From this directory, run the three independent targets. The test target
+exercises the [BTG library](packages/bitcore-lib-btg/README.md),
+[BTG P2P](packages/bitcore-p2p-btg/README.md) and backend. The Insight target
+tests and builds the UI. The runtime target packages the BTG-only API.
+
+```sh
+docker build --target test -f Dockerfile.btg .
+docker build --target insight --build-arg BTG_INSIGHT_NETWORK=notarynet -f Dockerfile.btg .
+docker build --target runtime -f Dockerfile.btg .
+```
+
+The pinned build uses Node 22.23.4. The [runtime](packages/bitcore-node/README.md)
+is `11.6.0-btg.4` and [Insight](packages/insight/README.md) identifies as
+`10.0.11-btg.4`. The original snapshot reports local testing that
+covers synthetic regtest, Testnet3 genesis and a private notarynet fixture.
+Public synchronization, real funds and production deployment are outside
+that scope.
+
   <p align="center">
   <img alt="npm" src="https://img.shields.io/npm/v/bitcore-lib">
   <img alt="GitHub commit activity" src="https://img.shields.io/github/commit-activity/m/bitpay/bitcore">
@@ -56,3 +87,8 @@ Code released under [the MIT license](https://github.com/bitpay/bitcore/blob/mas
 Copyright 2013-2025 BitPay, Inc. Bitcore is a trademark maintained by BitPay, Inc.
 
 [^1]: The Bitcore P2P Doge library is no longer maintained as all the core functionality is contained in Bitcore P2P
+
+## Review scope
+
+This draft compares the public BTG source snapshot with a scoped upstream baseline.
+The original snapshot documents the test scope. This comparison adds no release qualification.

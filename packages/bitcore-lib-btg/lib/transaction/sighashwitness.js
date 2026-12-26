@@ -7,6 +7,7 @@ const BufferWriter = require('../encoding/bufferwriter');
 const Hash = require('../crypto/hash');
 const ECDSA = require('../crypto/ecdsa');
 const $ = require('../util/preconditions');
+const FORK_ID = 79;
 
 /**
  * Returns a buffer of length 32 bytes with the hash that needs to be signed
@@ -22,6 +23,10 @@ const $ = require('../util/preconditions');
  * @returns {Buffer}
  */
 function sighash(transaction, sighashType, inputNumber, scriptCode, satoshisBuffer) {
+  $.checkArgument(sighashType & Signature.SIGHASH_FORKID,
+    'Bitcoin Gold signatures must use SIGHASH_FORKID');
+  $.checkArgument(Buffer.isBuffer(satoshisBuffer) && satoshisBuffer.length === 8,
+    'Bitcoin Gold ForkID signatures require an 8-byte spent output amount');
   let hashPrevouts = Buffer.alloc(32);
   let hashSequence = Buffer.alloc(32);
   let hashOutputs = Buffer.alloc(32);
@@ -98,7 +103,7 @@ function sighash(transaction, sighashType, inputNumber, scriptCode, satoshisBuff
   writer.writeUInt32LE(transaction.nLockTime);
 
   // Sighash type
-  writer.writeInt32LE(sighashType);
+  writer.writeUInt32LE(((FORK_ID << 8) | sighashType) >>> 0);
 
   return Hash.sha256sha256(writer.toBuffer());
 };

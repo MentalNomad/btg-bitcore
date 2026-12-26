@@ -1,213 +1,287 @@
 'use strict';
 
 var _ = require('lodash');
+var Networks = require('../networks');
 var BN = require('../crypto/bn');
 var BufferUtil = require('../util/buffer');
 var BufferReader = require('../encoding/bufferreader');
 var BufferWriter = require('../encoding/bufferwriter');
 var Hash = require('../crypto/hash');
-var JSUtil = require('../util/js');
 var $ = require('../util/preconditions');
 
 var GENESIS_BITS = 0x1d00ffff;
+var MAX_SOLUTION_SIZE = 1344;
+
+function ensureBytes(br, length, label) {
+  $.checkState(br.buf && br.pos + length <= br.buf.length, 'Truncated BTG ' + label);
+}
+
+function readCompactSize(br) {
+  ensureBytes(br, 1, 'solution length');
+  var first = br.readUInt8();
+  if (first < 0xfd) {
+    return first;
+  }
+  if (first === 0xfd) {
+    ensureBytes(br, 2, 'solution length');
+    var shortValue = br.readUInt16LE();
+    $.checkState(shortValue >= 0xfd, 'Non-canonical BTG solution length');
+    return shortValue;
+  }
+  if (first === 0xfe) {
+    ensureBytes(br, 4, 'solution length');
+    var longValue = br.readUInt32LE();
+    $.checkState(longValue > 0xffff, 'Non-canonical BTG solution length');
+    return longValue;
+  }
+  throw new Error('BTG solution length exceeds the supported bound');
+}
+
+function readFixed(br, length, label) {
+  ensureBytes(br, length, label);
+  return br.read(length);
+}
+
+function parseHashField(value, label) {
+  if (_.isString(value)) {
+    $.checkState(/^[0-9a-fA-F]{64}$/.test(value), label + ' must be 32-byte hex');
+    return BufferUtil.reverse(Buffer.from(value, 'hex'));
+  }
+  $.checkState(BufferUtil.isBuffer(value) && value.length === 32, label + ' must be 32 bytes');
+  return Buffer.from(value);
+}
+
+function parseNonce(value) {
+  if (_.isString(value)) {
+    $.checkState(/^[0-9a-fA-F]{64}$/.test(value), 'nonce must be 32-byte hex');
+    return BufferUtil.reverse(Buffer.from(value, 'hex'));
+  }
+  if (_.isNumber(value)) {
+    $.checkState(value >= 0 && value <= 0xffffffff, 'legacy nonce must fit uint32');
+    var nonce = Buffer.alloc(32);
+    nonce.writeUInt32LE(value, 0);
+    return nonce;
+  }
+  $.checkState(BufferUtil.isBuffer(value) && value.length === 32, 'nonce must be 32 bytes');
+  return Buffer.from(value);
+}
+
+function parseReserved(value) {
+  if (value == null) {
+    return Buffer.alloc(28);
+  }
+  if (_.isString(value)) {
+    $.checkState(/^[0-9a-fA-F]{56}$/.test(value), 'reserved must be 28-byte hex');
+    return BufferUtil.reverse(Buffer.from(value, 'hex'));
+  }
+  $.checkState(BufferUtil.isBuffer(value) && value.length === 28, 'reserved must be 28 bytes');
+  return Buffer.from(value);
+}
+
+function parseSolution(value) {
+  var solution = value == null ? Buffer.alloc(0) : (_.isString(value) ? Buffer.from(value, 'hex') : Buffer.from(value));
+  $.checkState(solution.length <= MAX_SOLUTION_SIZE, 'BTG solution exceeds 1344 bytes');
+  return solution;
+}
 
 /**
- * Instantiate a BlockHeader from a Buffer, JSON object, or Object with
- * the properties of the BlockHeader
- *
- * @param {*} - A Buffer, JSON string, or Object
- * @returns {BlockHeader} - An instance of block header
- * @constructor
+ * Bitcoin Gold P2P headers always use the extended wire representation. The
+ * block id is nevertheless computed from the reconstructed legacy 80-byte
+ * header below the network's BTG fork height.
  */
-var BlockHeader = function BlockHeader(arg) {
+var BlockHeader = function BlockHeader(arg, options) {
   if (!(this instanceof BlockHeader)) {
-    return new BlockHeader(arg);
+    return new BlockHeader(arg, options);
   }
-  var info = BlockHeader._from(arg);
+  var info = BlockHeader._from(arg, options);
   this.version = info.version;
   this.prevHash = info.prevHash;
   this.merkleRoot = info.merkleRoot;
+  this.height = info.height;
+  this.wireHeight = info.wireHeight;
+  this.reserved = info.reserved;
   this.time = info.time;
   this.timestamp = info.time;
   this.bits = info.bits;
   this.nonce = info.nonce;
+  this.solution = info.solution;
+  this.network = Networks.get(info.network) || info.network || Networks.defaultNetwork;
 
   if (info.hash) {
-    $.checkState(
-      this.hash === info.hash,
-      'Argument object hash property does not match block hash.'
-    );
+    $.checkState(this.hash === info.hash, 'Argument object hash property does not match block hash.');
   }
-
   return this;
 };
 
-/**
- * @param {*} - A Buffer, JSON string or Object
- * @returns {Object} - An object representing block header data
- * @throws {TypeError} - If the argument was not recognized
- * @private
- */
-BlockHeader._from = function _from(arg) {
-  var info = {};
+BlockHeader._from = function _from(arg, options) {
   if (BufferUtil.isBuffer(arg)) {
-    info = BlockHeader._fromBufferReader(BufferReader(arg));
-  } else if (_.isObject(arg)) {
-    info = BlockHeader._fromObject(arg);
-  } else {
-    throw new TypeError('Unrecognized argument for BlockHeader');
+    return BlockHeader._fromBufferReader(BufferReader(arg), options);
   }
-  return info;
+  if (_.isObject(arg)) {
+    return BlockHeader._fromObject(arg);
+  }
+  throw new TypeError('Unrecognized argument for BlockHeader');
 };
 
-/**
- * @param {Object} - A JSON string
- * @returns {Object} - An object representing block header data
- * @private
- */
 BlockHeader._fromObject = function _fromObject(data) {
   $.checkArgument(data, 'data is required');
-  var prevHash = data.prevHash;
-  var merkleRoot = data.merkleRoot;
-  if (_.isString(data.prevHash)) {
-    prevHash = BufferUtil.reverse(Buffer.from(data.prevHash, 'hex'));
-  }
-  if (_.isString(data.merkleRoot)) {
-    merkleRoot = BufferUtil.reverse(Buffer.from(data.merkleRoot, 'hex'));
-  }
-  var info = {
+  return {
     hash: data.hash,
     version: data.version,
-    prevHash: prevHash,
-    merkleRoot: merkleRoot,
+    prevHash: parseHashField(data.prevHash, 'prevHash'),
+    merkleRoot: parseHashField(data.merkleRoot, 'merkleRoot'),
+    height: data.height,
+    wireHeight: data.wireHeight == null ? data.height : data.wireHeight,
+    reserved: parseReserved(data.reserved),
     time: data.time,
-    timestamp: data.time,
     bits: data.bits,
-    nonce: data.nonce
+    nonce: parseNonce(data.nonce),
+    solution: parseSolution(data.solution),
+    network: data.network
   };
-  return info;
 };
 
-/**
- * @param {Object} - A plain JavaScript object
- * @returns {BlockHeader} - An instance of block header
- */
 BlockHeader.fromObject = function fromObject(obj) {
-  var info = BlockHeader._fromObject(obj);
-  return new BlockHeader(info);
+  if (obj instanceof BlockHeader) {
+    return obj;
+  }
+  return new BlockHeader(BlockHeader._fromObject(obj));
 };
 
-/**
- * @param {Binary} - Raw block binary data or buffer
- * @returns {BlockHeader} - An instance of block header
- */
-BlockHeader.fromRawBlock = function fromRawBlock(data) {
+BlockHeader.fromRawBlock = function fromRawBlock(data, options) {
   if (!BufferUtil.isBuffer(data)) {
     data = Buffer.from(data, 'binary');
   }
   var br = BufferReader(data);
   br.pos = BlockHeader.Constants.START_OF_HEADER;
-  var info = BlockHeader._fromBufferReader(br);
-  return new BlockHeader(info);
+  return new BlockHeader(BlockHeader._fromBufferReader(br, options));
 };
 
-/**
- * @param {Buffer} - A buffer of the block header
- * @returns {BlockHeader} - An instance of block header
- */
-BlockHeader.fromBuffer = function fromBuffer(buf) {
-  var info = BlockHeader._fromBufferReader(BufferReader(buf));
-  return new BlockHeader(info);
+BlockHeader.fromBuffer = function fromBuffer(buf, options) {
+  var br = BufferReader(buf);
+  var header = new BlockHeader(BlockHeader._fromBufferReader(br, options));
+  $.checkState(br.finished(), 'Unexpected trailing bytes after BTG header');
+  return header;
 };
 
-/**
- * @param {string} - A hex encoded buffer of the block header
- * @returns {BlockHeader} - An instance of block header
- */
-BlockHeader.fromString = function fromString(str) {
-  var buf = Buffer.from(str, 'hex');
-  return BlockHeader.fromBuffer(buf);
+BlockHeader.fromLegacyBuffer = function fromLegacyBuffer(buf, options) {
+  options = Object.assign({}, options, { legacy: true });
+  return BlockHeader.fromBuffer(buf, options);
 };
 
-/**
- * @param {BufferReader} - A BufferReader of the block header
- * @returns {Object} - An object representing block header data
- * @private
- */
-BlockHeader._fromBufferReader = function _fromBufferReader(br) {
-  var info = {};
-  info.version = br.readInt32LE();
-  info.prevHash = br.read(32);
-  info.merkleRoot = br.read(32);
-  info.time = br.readUInt32LE();
-  info.bits = br.readUInt32LE();
-  info.nonce = br.readUInt32LE();
+BlockHeader.fromString = function fromString(str, options) {
+  return BlockHeader.fromBuffer(Buffer.from(str, 'hex'), options);
+};
+
+BlockHeader._fromBufferReader = function _fromBufferReader(br, options) {
+  options = options || {};
+  if (options.legacy) {
+    ensureBytes(br, 80, 'legacy header');
+    var legacyNonce = Buffer.alloc(32);
+    var legacyInfo = {
+      version: br.readInt32LE(),
+      prevHash: readFixed(br, 32, 'previous hash'),
+      merkleRoot: readFixed(br, 32, 'merkle root'),
+      height: options.height,
+      wireHeight: 0,
+      reserved: Buffer.alloc(28),
+      time: br.readUInt32LE(),
+      bits: br.readUInt32LE(),
+      nonce: legacyNonce,
+      solution: Buffer.alloc(0),
+      network: options.network
+    };
+    legacyInfo.nonce.writeUInt32LE(br.readUInt32LE(), 0);
+    $.checkState(_.isNumber(legacyInfo.height), 'height is required for a legacy BTG header');
+    return legacyInfo;
+  }
+
+  ensureBytes(br, 140, 'extended header');
+  var version = br.readInt32LE();
+  var prevHash = readFixed(br, 32, 'previous hash');
+  var merkleRoot = readFixed(br, 32, 'merkle root');
+  var wireHeight = br.readUInt32LE();
+  var info = {
+    version: version,
+    prevHash: prevHash,
+    merkleRoot: merkleRoot,
+    height: options.height == null ? wireHeight : options.height,
+    wireHeight: wireHeight,
+    reserved: readFixed(br, 28, 'reserved field'),
+    time: br.readUInt32LE(),
+    bits: br.readUInt32LE(),
+    nonce: readFixed(br, 32, 'nonce'),
+    network: options.network
+  };
+  if (options.height != null && wireHeight !== 0) {
+    $.checkState(options.height === wireHeight, 'BTG header height does not match chain position');
+  }
+  var solutionLength = readCompactSize(br);
+  $.checkState(solutionLength <= MAX_SOLUTION_SIZE, 'BTG solution exceeds 1344 bytes');
+  info.solution = readFixed(br, solutionLength, 'solution');
   return info;
 };
 
-/**
- * @param {BufferReader} - A BufferReader of the block header
- * @returns {BlockHeader} - An instance of block header
- */
-BlockHeader.fromBufferReader = function fromBufferReader(br) {
-  var info = BlockHeader._fromBufferReader(br);
-  return new BlockHeader(info);
+BlockHeader.fromBufferReader = function fromBufferReader(br, options) {
+  return new BlockHeader(BlockHeader._fromBufferReader(br, options));
 };
 
-/**
- * @returns {Object} - A plain object of the BlockHeader
- */
+BlockHeader.prototype.setNetwork = function setNetwork(networkName) {
+  var network = Networks.get(networkName);
+  $.checkArgument(network, 'Unknown BTG network: ' + networkName);
+  this.network = network;
+  this._id = undefined;
+  return this;
+};
+
 BlockHeader.prototype.toObject = BlockHeader.prototype.toJSON = function toObject() {
   return {
     hash: this.hash,
     version: this.version,
     prevHash: BufferUtil.reverse(this.prevHash).toString('hex'),
     merkleRoot: BufferUtil.reverse(this.merkleRoot).toString('hex'),
+    height: this.height,
+    wireHeight: this.wireHeight,
+    reserved: BufferUtil.reverse(this.reserved).toString('hex'),
     time: this.time,
     bits: this.bits,
-    nonce: this.nonce
+    nonce: BufferUtil.reverse(this.nonce).toString('hex'),
+    solution: this.solution.toString('hex'),
+    network: this.network.name
   };
 };
 
-/**
- * @returns {Buffer} - A Buffer of the BlockHeader
- */
-BlockHeader.prototype.toBuffer = function toBuffer() {
-  return this.toBufferWriter().concat();
+BlockHeader.prototype.toBuffer = function toBuffer(legacy) {
+  return this.toBufferWriter(null, legacy).concat();
 };
 
-/**
- * @returns {string} - A hex encoded string of the BlockHeader
- */
-BlockHeader.prototype.toString = function toString() {
-  return this.toBuffer().toString('hex');
+BlockHeader.prototype.toString = function toString(legacy) {
+  return this.toBuffer(legacy).toString('hex');
 };
 
-/**
- * @param {BufferWriter} - An existing instance BufferWriter
- * @returns {BufferWriter} - An instance of BufferWriter representation of the BlockHeader
- */
-BlockHeader.prototype.toBufferWriter = function toBufferWriter(bw) {
-  if (!bw) {
-    bw = new BufferWriter();
-  }
+BlockHeader.prototype.toBufferWriter = function toBufferWriter(bw, legacy) {
+  bw = bw || new BufferWriter();
   bw.writeInt32LE(this.version);
   bw.write(this.prevHash);
   bw.write(this.merkleRoot);
+  if (!legacy) {
+    bw.writeUInt32LE(this.wireHeight);
+    bw.write(this.reserved);
+  }
   bw.writeUInt32LE(this.time);
   bw.writeUInt32LE(this.bits);
-  bw.writeUInt32LE(this.nonce);
+  if (legacy) {
+    bw.write(this.nonce.slice(0, 4));
+  } else {
+    bw.write(this.nonce);
+    bw.writeVarintNum(this.solution.length);
+    bw.write(this.solution);
+  }
   return bw;
 };
 
-/**
- * Returns the target difficulty for this block
- * @param {Number} bits
- * @returns {BN} An instance of BN with the decoded difficulty bits
- */
 BlockHeader.prototype.getTargetDifficulty = function getTargetDifficulty(bits) {
   bits = bits || this.bits;
-
   var target = new BN(bits & 0xffffff);
   var mov = 8 * ((bits >>> 24) - 3);
   while (mov-- > 0) {
@@ -216,35 +290,23 @@ BlockHeader.prototype.getTargetDifficulty = function getTargetDifficulty(bits) {
   return target;
 };
 
-/**
- * @link https://en.bitcoin.it/wiki/Difficulty
- * @return {Number}
- */
 BlockHeader.prototype.getDifficulty = function getDifficulty() {
   var difficulty1TargetBN = this.getTargetDifficulty(GENESIS_BITS).mul(new BN(Math.pow(10, 8)));
   var currentTargetBN = this.getTargetDifficulty();
-
   var difficultyString = difficulty1TargetBN.div(currentTargetBN).toString(10);
   var decimalPos = difficultyString.length - 8;
   difficultyString = difficultyString.slice(0, decimalPos) + '.' + difficultyString.slice(decimalPos);
-
   return parseFloat(difficultyString);
 };
 
-/**
- * @returns {Buffer} - The little endian hash buffer of the header
- */
 BlockHeader.prototype._getHash = function hash() {
-  var buf = this.toBuffer();
-  return Hash.sha256sha256(buf);
+  $.checkState(this.network && _.isNumber(this.network.forkHeight), 'BTG network with forkHeight is required');
+  return Hash.sha256sha256(this.toBuffer(this.height < this.network.forkHeight));
 };
 
 var idProperty = {
   configurable: false,
   enumerable: true,
-  /**
-   * @returns {string} - The big endian hash buffer of the header
-   */
   get: function() {
     if (!this._id) {
       this._id = BufferReader(this._getHash()).readReverse().toString('hex');
@@ -256,40 +318,23 @@ var idProperty = {
 Object.defineProperty(BlockHeader.prototype, 'id', idProperty);
 Object.defineProperty(BlockHeader.prototype, 'hash', idProperty);
 
-/**
- * @returns {Boolean} - If timestamp is not too far in the future
- */
 BlockHeader.prototype.validTimestamp = function validTimestamp() {
-  var currentTime = Math.round(new Date().getTime() / 1000);
-  if (this.time > currentTime + BlockHeader.Constants.MAX_TIME_OFFSET) {
-    return false;
-  }
-  return true;
+  return this.time <= Math.round(new Date().getTime() / 1000) + BlockHeader.Constants.MAX_TIME_OFFSET;
 };
 
-/**
- * @returns {Boolean} - If the proof-of-work hash satisfies the target difficulty
- */
 BlockHeader.prototype.validProofOfWork = function validProofOfWork() {
-  var pow = new BN(this.id, 'hex');
-  var target = this.getTargetDifficulty();
-
-  if (pow.cmp(target) > 0) {
-    return false;
-  }
-  return true;
+  return new BN(this.id, 'hex').cmp(this.getTargetDifficulty()) <= 0;
 };
 
-/**
- * @returns {string} - A string formatted for the console
- */
 BlockHeader.prototype.inspect = function inspect() {
   return '<BlockHeader ' + this.id + '>';
 };
 
 BlockHeader.Constants = {
-  START_OF_HEADER: 8, // Start buffer position in raw block data
-  MAX_TIME_OFFSET: 2 * 60 * 60, // The max a timestamp can be in the future
+  START_OF_HEADER: 8,
+  EXTENDED_FIXED_SIZE: 140,
+  MAX_SOLUTION_SIZE: MAX_SOLUTION_SIZE,
+  MAX_TIME_OFFSET: 2 * 60 * 60,
   LARGEST_HASH: new BN('10000000000000000000000000000000000000000000000000000000000000000', 'hex')
 };
 

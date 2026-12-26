@@ -1,5 +1,5 @@
 import Info from '../components/info';
-import {useParams} from 'react-router-dom';
+import {useParams} from 'react-router';
 import EthBlockDetails from '../components/eth-block-details';
 import BlockDetails from '../components/block-details';
 import React, {useEffect} from 'react';
@@ -28,7 +28,7 @@ const Block: React.FC = () => {
     if (currency.toUpperCase() === 'ETH') {
       return <EthBlockDetails currency={currency} network={network} block={block} />;
     } else {
-      return <BlockDetails currency={currency} network={network} block={block} />;
+      return <BlockDetails key={`${currency}:${network}:${block}`} currency={currency} network={network} block={block} />;
     }
   } else {
     return <Info type={'error'} message={'Something went wrong. Please try again later.'} />;

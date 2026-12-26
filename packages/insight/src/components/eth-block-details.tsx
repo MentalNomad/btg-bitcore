@@ -15,7 +15,7 @@ import {motion} from 'framer-motion';
 import {Tile, TileDescription, TileLink} from '../assets/styles/tile';
 import CopyText from './copy-text';
 import {DisplayFlex} from '../assets/styles/global';
-import {useNavigate} from 'react-router-dom';
+import {useNavigate} from 'react-router';
 import {Grid} from '../assets/styles/grid';
 import InfiniteScroll from 'react-infinite-scroll-component';
 import TransactionDetailsEth from './transaction-details-eth';

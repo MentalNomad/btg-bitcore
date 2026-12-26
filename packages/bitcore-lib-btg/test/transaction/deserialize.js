@@ -5,30 +5,15 @@ var Transaction = require('../../lib/transaction');
 var vectors_valid = require('../data/bitcoind/tx_valid.json');
 var vectors_invalid = require('../data/bitcoind/tx_invalid.json');
 
-describe('Transaction deserialization', function() {
-
-  describe('valid transaction test case', function() {
-    var index = 0;
-    vectors_valid.forEach(function(vector) {
-      it('vector #' + index, function() {
-        if (vector.length > 1) {
-          var hexa = vector[1];
-          Transaction(hexa).serialize(true).should.equal(hexa);
-          index++;
-        }
-      });
+describe('Shared transaction wire serialization (not script validation)', function() {
+  for (const [group, vectors] of [['valid', vectors_valid], ['invalid', vectors_invalid]]) {
+    vectors.forEach((vector, index) => {
+      if (vector.length > 1) {
+        it(`round-trips ${group} BTC fixture #${index} as raw bytes`, function() {
+          const hex = vector[1];
+          Transaction(hex).serialize(true).should.equal(hex);
+        });
+      }
     });
-  });
-  describe('invalid transaction test case', function() {
-    var index = 0;
-    vectors_invalid.forEach(function(vector) {
-      it('invalid vector #' + index, function() {
-        if (vector.length > 1) {
-          var hexa = vector[1];
-          Transaction(hexa).serialize(true).should.equal(hexa);
-          index++;
-        }
-      });
-    });
-  });
+  }
 });

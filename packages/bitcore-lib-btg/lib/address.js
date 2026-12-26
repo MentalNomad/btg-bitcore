@@ -295,7 +295,8 @@ Address._transformBuffer = function(buffer, network, type) {
     throw new TypeError('Unknown network');
   }
 
-  if (!bufferVersion.network || (networkObj && networkObj.xpubkey !== bufferVersion.network.xpubkey)) {
+  const networkKey = buffer.length > 21 ? 'bech32prefix' : 'xpubkey';
+  if (!bufferVersion.network || (networkObj && networkObj[networkKey] !== bufferVersion.network[networkKey])) {
     throw new TypeError('Address has mismatched network type.');
   }
 
@@ -418,8 +419,9 @@ Address._transformString = function(data, network, type) {
   data = data.trim();
 
   try {
-    var info = Address._transformBuffer(Buffer.from(data, 'utf8'), network, type);
-    return info;
+    if (data.length > 21) {
+      return Address._transformBuffer(Buffer.from(data, 'utf8'), network, type);
+    }
   } catch (e) {
     if (Address.isPayToWitnessPublicKeyHash(type) || Address.isPayToWitnessScriptHash(type) || Address.isPayToTaproot(type)) {
       throw e;
@@ -427,6 +429,9 @@ Address._transformString = function(data, network, type) {
   }
 
   var addressBuffer = Base58Check.decode(data);
+  if (addressBuffer.length !== 21) {
+    throw new TypeError('Invalid Base58 address length');
+  }
   var info = Address._transformBuffer(addressBuffer, network, type);
   return info;
 };

@@ -2,12 +2,12 @@
 
 const chai = require('chai');
 const Net = require('net');
-const Socks5Client = require('socks5-client');
 const sinon = require('sinon');
 const fs = require('fs');
-const bitcore = require('@bitpay-labs/bitcore-lib');
+const bitcore = require('@bitpay-labs/bitcore-lib-btg');
 const P2P = require('../');
 const EventEmitter = require('events').EventEmitter;
+const {reframeBitcoinStream} = require('./wire-fixtures');
 
 const should = chai.should();
 const expect = chai.expect;
@@ -53,7 +53,7 @@ describe('Peer', function() {
         return stub;
       };
       peer.on('connect', function() {
-        dataCallback(fs.readFileSync('./test/data/connection.log'));
+        dataCallback(reframeBitcoinStream(fs.readFileSync('./test/data/connection.log')));
       });
       var check = function(message) {
         received[message.command]++;
@@ -129,21 +129,12 @@ describe('Peer', function() {
     peer.port.should.equal(8111);
   });
 
-  it('set a proxy', function() {
-    var peer, peer2, socket;
-
-    peer = new Peer('localhost');
-    expect(peer.proxy).to.be.undefined();
-    socket = peer._getSocket();
-    socket.should.be.instanceof(Net.Socket);
-
-    peer2 = peer.setProxy('127.0.0.1', 9050);
-    peer2.proxy.host.should.equal('127.0.0.1');
-    peer2.proxy.port.should.equal(9050);
-    socket = peer2._getSocket();
-    socket.should.be.instanceof(Socks5Client);
-
-    peer.should.equal(peer2);
+  it('rejects SOCKS proxy requests instead of falling back to direct TCP', function() {
+    const peer = new Peer('localhost');
+    peer._getSocket().should.be.instanceof(Net.Socket);
+    expect(() => peer.setProxy('127.0.0.1', 9050)).to.throw('SOCKS proxy is not supported');
+    expect(() => new Peer({host: 'localhost', proxy: {host: '127.0.0.1', port: 9050}}))
+      .to.throw('SOCKS proxy is not supported');
   });
 
   it('send pong on ping', function(done) {
@@ -194,20 +185,17 @@ describe('Peer', function() {
     peer.socket.emit('error', new Error('fake error'));
   });
 
-  it('disconnect with max buffer length', function(done) {
+  it('disconnects when the receive buffer exceeds its limit', function() {
     var peer = new Peer({host: 'localhost'});
     var socket = new EventEmitter();
     socket.connect = sinon.spy();
     peer._getSocket = function() {
       return socket;
     };
-    peer.disconnect = function() {
-      done();
-    };
+    peer.disconnect = sinon.spy();
     peer.connect();
-    var buffer = Buffer.from(Array(Peer.MAX_RECEIVE_BUFFER + 1));
-    peer.socket.emit('data', buffer);
-
+    socket.emit('data', Buffer.alloc(Peer.MAX_RECEIVE_BUFFER + 1));
+    peer.disconnect.calledOnce.should.equal(true);
   });
 
   it('should send version on version if not already sent', function(done) {

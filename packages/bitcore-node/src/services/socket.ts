@@ -1,18 +1,19 @@
 import * as http from 'http';
-import { ObjectID } from 'mongodb';
+import { ObjectId } from 'mongodb';
 import SocketIO from 'socket.io';
 import { LoggifyClass } from '../decorators/Loggify';
+import { btgOnly } from '../deployment-profile';
 import logger from '../logger';
 import { CoinEvent, EventModel, EventStorage, TxEvent } from '../models/events';
 import { BlockEvent } from '../models/events';
 import { WalletStorage } from '../models/wallet';
 import { ConfigType } from '../types/Config';
-import { Auth, VerificationPayload } from '../utils/auth';
+import type { VerificationPayload } from '../utils/auth';
 import { Config, ConfigService } from './config';
 import { Event, EventService } from './event';
 
-function SanitizeWallet(x: { wallets?: ObjectID[] }) {
-  const sanitized: any = Object.assign({}, x, { wallets: new Array<ObjectID>() });
+function SanitizeWallet(x: { wallets?: ObjectId[] }) {
+  const sanitized: any = Object.assign({}, x, { wallets: new Array<ObjectId>() });
   if (sanitized.wallets && sanitized.wallets.length > 0) {
     delete sanitized.wallets;
   }
@@ -43,7 +44,12 @@ export class SocketService {
   }
 
   validateRequest(payload: VerificationPayload) {
+    if (btgOnly) {
+      return false;
+    }
     try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { Auth } = require('../utils/auth') as typeof import('../utils/auth');
       const valid = Auth.verifyRequestSignature(payload);
       return valid;
     } catch {
@@ -62,13 +68,27 @@ export class SocketService {
       logger.info('Starting Socket Service');
       this.httpServer = server;
       this.io = new SocketIO.Server(server);
+      const publicRooms = new Set(this.configService.chainNetworks().flatMap(({ chain, network }) =>
+        [`/${chain}/${network}/inv`, `/${chain}/${network}/address`]
+      ));
       this.io.sockets.on('connection', socket => {
         socket.on('room', (room: string, payload: VerificationPayload) => {
+          if (typeof room !== 'string') {
+            return;
+          }
+          if (btgOnly) {
+            if (publicRooms.has(room)) {
+              socket.join(room);
+            } else {
+              socket.emit('failure', { message: 'Room is not available in the BTG deployment' });
+            }
+            return;
+          }
           const chainNetwork = room.slice(0, room.lastIndexOf('/') + 1);
           const roomName = room.slice(room.lastIndexOf('/') + 1);
           switch (roomName) {
             case 'wallets':
-              if (bwsKeys.includes(payload.pubKey) && this.validateRequest(payload)) {
+              if (bwsKeys.includes(payload?.pubKey) && this.validateRequest(payload)) {
                 socket.join(room);
               } else {
                 socket.emit('failure', { message: 'Authentication failed' });
@@ -109,8 +129,8 @@ export class SocketService {
           const sanitizedTx = SanitizeWallet(tx);
           this.io.sockets.in(`/${chain}/${network}/inv`).emit('tx', sanitizedTx);
 
-          if (tx.wallets && tx.wallets.length) {
-            const objectIds = tx.wallets.map(w => new ObjectID(w));
+          if (!btgOnly && tx.wallets && tx.wallets.length) {
+            const objectIds = tx.wallets.map(w => new ObjectId(w));
             const wallets = await WalletStorage.collection.find({ _id: { $in: objectIds } }).toArray();
             for (const wallet of wallets) {
               this.io.sockets.in(`/${chain}/${network}/wallets`).emit('tx', { pubKey: wallet.pubKey, tx });
@@ -140,8 +160,8 @@ export class SocketService {
           const sanitizedCoin = SanitizeWallet(coin);
           this.io.sockets.in(`/${chain}/${network}/address`).emit(address, sanitizedCoin);
           this.io.sockets.in(`/${chain}/${network}/inv`).emit('coin', sanitizedCoin);
-          if (coin.wallets && coin.wallets.length) {
-            const objectIds = coin.wallets.map(w => new ObjectID(w));
+          if (!btgOnly && coin.wallets && coin.wallets.length) {
+            const objectIds = coin.wallets.map(w => new ObjectId(w));
             const wallets = await WalletStorage.collection.find({ _id: { $in: objectIds } }).toArray();
             for (const wallet of wallets) {
               this.io.sockets.in(`/${chain}/${network}/wallets`).emit('coin', { pubKey: wallet.pubKey, coin });

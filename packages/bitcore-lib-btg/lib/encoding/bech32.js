@@ -28,6 +28,9 @@ var decode = function(str) {
   }
 
   const version = decoded.words[0];
+  if (version === 0 && encoding !== encodings.BECH32) {
+    throw new Error('Version 0 witness address must use Bech32 checksum');
+  }
   if (version >= 1 && encoding !== encodings.BECH32M) {
     throw new Error('Version 1+ witness address must use Bech32m checksum');
   }

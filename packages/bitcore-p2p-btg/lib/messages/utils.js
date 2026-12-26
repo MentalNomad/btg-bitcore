@@ -1,6 +1,6 @@
 'use strict';
 
-const bitcore = require('@bitpay-labs/bitcore-lib');
+const bitcore = require('@bitpay-labs/bitcore-lib-btg');
 
 const BufferUtil = bitcore.util.buffer;
 const $ = bitcore.util.preconditions;

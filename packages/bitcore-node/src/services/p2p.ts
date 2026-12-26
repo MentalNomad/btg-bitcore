@@ -55,11 +55,9 @@ export class P2pManager {
         chainConfig
       });
       this.workers.push(p2pWorker);
-      try {
-        p2pWorker.start();
-      } catch (e: any) {
+      p2pWorker.start().catch((e: any) => {
         logger.error('P2P Worker %o:%o died: %o', chain, network, e.stack || e.message || e);
-      }
+      });
     }
   }
 }

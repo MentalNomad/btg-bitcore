@@ -2,8 +2,9 @@
 
 const Message = require('../message');
 const inherits = require('util').inherits;
-const bitcore = require('@bitpay-labs/bitcore-lib');
+const bitcore = require('@bitpay-labs/bitcore-lib-btg');
 const utils = require('../utils');
+const Inventory = require('../../inventory');
 
 const BufferReader = bitcore.encoding.BufferReader;
 const BufferWriter = bitcore.encoding.BufferWriter;
@@ -19,7 +20,7 @@ function GetdataMessage(arg, options) {
   Message.call(this, options);
   this.command = 'getdata';
   utils.checkInventory(arg);
-  this.inventory = arg;
+  this.inventory = (arg || []).map(Inventory.forWitnessRequest);
 }
 inherits(GetdataMessage, Message);
 

@@ -1,6 +1,7 @@
 import {CryptoSearchInput, InputType} from './models';
 import {getApiRoot} from './helper-methods';
 import {fetcher} from '../api/api';
+import {SUPPORTED_CURRENCIES} from './constants';
 
 const inputTypes: InputType[] = [
   // Standard BTC / Legacy BCH address
@@ -38,6 +39,19 @@ const inputTypes: InputType[] = [
     type: 'address',
     chainNetworks: [{chain: 'LTC', network: 'mainnet'}],
   },
+  // BTG mainnet legacy and SegWit addresses
+  {
+    regexes: [/^(bitcoingold:)?([AG][a-km-zA-HJ-NP-Z1-9]{25,34})/],
+    dataIndex: 2,
+    type: 'address',
+    chainNetworks: [{chain: 'BTG', network: 'mainnet'}],
+  },
+  {
+    regexes: [/^(bitcoingold:)?(btg1[ac-hj-np-zAC-HJ-NP-Z02-9]{11,71})/],
+    dataIndex: 2,
+    type: 'address',
+    chainNetworks: [{chain: 'BTG', network: 'mainnet'}],
+  },
 
   // Testnet BTC / BCH / Doge / LTC Address
   {
@@ -49,7 +63,30 @@ const inputTypes: InputType[] = [
       {chain: 'BCH', network: 'testnet'},
       {chain: 'DOGE', network: 'testnet'},
       {chain: 'LTC', network: 'testnet'},
+      {chain: 'BTG', network: 'testnet'},
+      {chain: 'BTG', network: 'testnet3'},
+      {chain: 'BTG', network: 'notarynet'},
+      {chain: 'BTG', network: 'regtest'},
     ],
+  },
+  // BTG testnet and regtest SegWit addresses
+  {
+    regexes: [/^(tbtg1[ac-hj-np-zAC-HJ-NP-Z02-9]{11,71})/],
+    dataIndex: 1,
+    type: 'address',
+    chainNetworks: [{chain: 'BTG', network: 'testnet3'}, {chain: 'BTG', network: 'testnet'}],
+  },
+  {
+    regexes: [/^(tnbtg1[ac-hj-np-zAC-HJ-NP-Z02-9]{11,71})/],
+    dataIndex: 1,
+    type: 'address',
+    chainNetworks: [{chain: 'BTG', network: 'notarynet'}],
+  },
+  {
+    regexes: [/^(btgrt1[ac-hj-np-zAC-HJ-NP-Z02-9]{11,71})/],
+    dataIndex: 1,
+    type: 'address',
+    chainNetworks: [{chain: 'BTG', network: 'regtest'}],
   },
   // Testnet BCH Address
   {
@@ -74,7 +111,7 @@ const inputTypes: InputType[] = [
     type: 'address',
     chainNetworks: [{chain: 'DOGE', network: 'mainnet'}],
   },
-  // BTC / BCH / DOGE / LTC block or tx
+  // BTC / BTG / BCH / DOGE / LTC block or tx
   {
     regexes: [/^[A-Fa-f0-9]{64}$/],
     type: 'blockOrTx',
@@ -83,10 +120,15 @@ const inputTypes: InputType[] = [
       {chain: 'BCH', network: 'mainnet'},
       {chain: 'DOGE', network: 'mainnet'},
       {chain: 'LTC', network: 'mainnet'},
+      {chain: 'BTG', network: 'mainnet'},
       {chain: 'BTC', network: 'testnet'},
       {chain: 'BCH', network: 'testnet'},
       {chain: 'DOGE', network: 'testnet'},
       {chain: 'LTC', network: 'testnet'},
+      {chain: 'BTG', network: 'testnet'},
+      {chain: 'BTG', network: 'testnet3'},
+      {chain: 'BTG', network: 'notarynet'},
+      {chain: 'BTG', network: 'regtest'},
     ],
   },
   // ETH block or tx
@@ -98,7 +140,7 @@ const inputTypes: InputType[] = [
       {chain: 'ETH', network: 'testnet'},
     ],
   },
-  // BTC / BCH / DOGE / ETH block height
+  // BTC / BTG / BCH / DOGE / ETH block height
   {
     regexes: [/^[0-9]{1,9}$/],
     type: 'block',
@@ -108,11 +150,16 @@ const inputTypes: InputType[] = [
       {chain: 'DOGE', network: 'mainnet'},
       {chain: 'ETH', network: 'mainnet'},
       {chain: 'LTC', network: 'mainnet'},
+      {chain: 'BTG', network: 'mainnet'},
       {chain: 'BTC', network: 'testnet'},
       {chain: 'BCH', network: 'testnet'},
       {chain: 'DOGE', network: 'testnet'},
       {chain: 'ETH', network: 'testnet'},
       {chain: 'LTC', network: 'testnet'},
+      {chain: 'BTG', network: 'testnet'},
+      {chain: 'BTG', network: 'testnet3'},
+      {chain: 'BTG', network: 'notarynet'},
+      {chain: 'BTG', network: 'regtest'},
     ],
   },
 ];
@@ -147,6 +194,9 @@ export const searchValue = async (
   network: string | undefined,
 ): Promise<any> => {
   const searchArray: Array<Promise<any>> = [];
+  searchInputs = searchInputs.filter(input =>
+    SUPPORTED_CURRENCIES.includes(input.chainNetwork.chain),
+  );
   if (currency && network) {
     // If user has selected a specific network, we only search that network for results
     searchInputs = searchInputs

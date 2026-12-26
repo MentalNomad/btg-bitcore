@@ -151,6 +151,7 @@ export class PruningService {
         this.transactionModel.collection
           .find({ chain, network, blockHeight: SpentHeightIndicators.pending, blockTimeNormalized: { $lt: oldTime } })
           .sort(count > 5000 ? { chain: 1, network: 1, blockTimeNormalized: 1 } : {})
+          .stream()
           .pipe(
             new Transform({
               objectMode: true,
@@ -342,7 +343,7 @@ export class PruningService {
       ),
       this.coinModel.collection.updateMany(
         { chain, network, spentTxid: { $in: txids }, spentHeight: SpentHeightIndicators.pending },
-        { $set: { spentTxid: null, spentHeight: SpentHeightIndicators.unspent } }
+        { $set: { spentHeight: SpentHeightIndicators.unspent }, $unset: { spentTxid: '' } }
       )
     ]);
   }

@@ -49,6 +49,7 @@ class ModuleManager extends BaseModule {
   // Chain names -> module paths map
   DEFAULT_MODULE_PATHS = {
     BTC: './bitcoin',
+    BTG: './bitcoin-gold',
     ETH: './ethereum',
     MATIC: './matic',
     BCH: './bitcoin-cash',

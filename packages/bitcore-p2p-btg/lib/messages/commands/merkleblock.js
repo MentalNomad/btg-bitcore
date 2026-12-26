@@ -2,7 +2,7 @@
 
 const Message = require('../message');
 const inherits = require('util').inherits;
-const bitcore = require('@bitpay-labs/bitcore-lib');
+const bitcore = require('@bitpay-labs/bitcore-lib-btg');
 
 const BufferUtil = bitcore.util.buffer;
 const $ = bitcore.util.preconditions;
@@ -32,6 +32,7 @@ inherits(MerkleblockMessage, Message);
 MerkleblockMessage.prototype.setPayload = function(payload) {
   $.checkArgument(BufferUtil.isBuffer(payload));
   this.merkleBlock = this.MerkleBlock.fromBuffer(payload);
+  this.merkleBlock.header.setNetwork(this.network);
 };
 
 MerkleblockMessage.prototype.getPayload = function() {

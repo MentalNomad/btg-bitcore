@@ -4,6 +4,7 @@ import Masonry from 'react-masonry-css';
 import {motion} from 'framer-motion';
 import {routerFadeIn} from '../utilities/animations';
 import React, {useEffect} from 'react';
+import {Link} from 'react-router';
 import {useAppDispatch} from '../utilities/hooks';
 
 import {changeCurrency, changeNetwork} from '../store/app.actions';
@@ -23,6 +24,13 @@ const Home: React.FC = () => {
 
   return (
     <motion.div variants={routerFadeIn} animate='animate' initial='initial'>
+      <nav aria-label='Bitcoin Gold networks' style={{display: 'flex', gap: 16, flexWrap: 'wrap', margin: '1rem 0'}}>
+        <strong>BTG networks:</strong>
+        <Link to='/BTG/mainnet/blocks'>Mainnet</Link>
+        <Link to='/BTG/testnet3/blocks'>Testnet3</Link>
+        <Link to='/BTG/notarynet/blocks'>Notarynet</Link>
+        <Link to='/BTG/notarynet/notarizations'>Notarization evidence</Link>
+      </nav>
       <Masonry
         breakpointCols={breakpointColumnsObj}
         className='currency-masonry-grid'

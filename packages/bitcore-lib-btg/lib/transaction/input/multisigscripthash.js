@@ -113,14 +113,14 @@ MultiSigScriptHashInput.prototype.getScriptCode = function() {
  */
 MultiSigScriptHashInput.prototype.getSighash = function(transaction, publicKey, index, sigtype) {
   $.checkState(this.output instanceof Output, 'this.output is not an instance of Output');
-  sigtype = sigtype || Signature.SIGHASH_ALL;
+  sigtype = sigtype || (Signature.SIGHASH_ALL | Signature.SIGHASH_FORKID);
 
   if (this.nestedWitness || this.type === Address.PayToWitnessScriptHash) {
     const scriptCode = this.getScriptCode();
     const satoshisBuffer = this.getSatoshisBuffer();
     return SighashWitness.sighash(transaction, sigtype, index, scriptCode, satoshisBuffer);
   } else {
-    const sighash = Sighash.sighash(transaction, sigtype, index, this.redeemScript);
+    const sighash = Sighash.sighash(transaction, sigtype, index, this.redeemScript, this.output._satoshisBN);
     // sighash() returns data little endian but it must be signed big endian, hence the reverse
     return sighash.reverse();
   }
@@ -139,7 +139,7 @@ MultiSigScriptHashInput.prototype.getSighash = function(transaction, publicKey, 
  */
 MultiSigScriptHashInput.prototype.getSignatures = function(transaction, privateKey, index, sigtype, hashData, signingMethod, merkleRoot) {
   $.checkState(this.output instanceof Output, 'this.output is not an instance of Output');
-  sigtype = sigtype || Signature.SIGHASH_ALL;
+  sigtype = sigtype || (Signature.SIGHASH_ALL | Signature.SIGHASH_FORKID);
 
   const results = [];
   for (const publicKey of this.publicKeys) {
@@ -150,7 +150,7 @@ MultiSigScriptHashInput.prototype.getSignatures = function(transaction, privateK
         var satoshisBuffer = this.getSatoshisBuffer();
         signature = SighashWitness.sign(transaction, privateKey, sigtype, index, scriptCode, satoshisBuffer);
       } else  {
-        signature = Sighash.sign(transaction, privateKey, sigtype, index, this.redeemScript);
+        signature = Sighash.sign(transaction, privateKey, sigtype, index, this.redeemScript, this.output._satoshisBN);
       }
       results.push(new TransactionSignature({
         publicKey: privateKey.publicKey,
@@ -256,7 +256,8 @@ MultiSigScriptHashInput.prototype.isValidSignature = function(transaction, signa
       signature.signature,
       signature.publicKey,
       signature.inputIndex,
-      this.redeemScript
+      this.redeemScript,
+      this.output._satoshisBN
     );
   }
 };

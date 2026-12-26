@@ -86,7 +86,8 @@ Signature.fromDER = Signature.fromBuffer = function(buf, strict) {
 Signature.fromTxFormat = function(buf) {
   var nhashtype = buf.readUInt8(buf.length - 1);
   var derbuf = buf.slice(0, buf.length - 1);
-  var sig = new Signature.fromDER(derbuf, false);
+  // A BTG transaction carries ECDSA here, including valid 64-byte DER encodings.
+  var sig = new Signature(Signature.parseDER(derbuf, false));
   sig.nhashtype = nhashtype;
   return sig;
 };
@@ -310,8 +311,8 @@ Signature.prototype.hasDefinedHashtype = function() {
   if (!JSUtil.isNaturalNumber(this.nhashtype)) {
     return false;
   }
-  // accept with or without Signature.SIGHASH_ANYONECANPAY by ignoring the bit
-  var temp = this.nhashtype & ~Signature.SIGHASH_ANYONECANPAY;
+  // Accept FORKID and ANYONECANPAY modifiers while validating the base type.
+  var temp = this.nhashtype & ~(Signature.SIGHASH_FORKID | Signature.SIGHASH_ANYONECANPAY);
   if (temp < Signature.SIGHASH_ALL || temp > Signature.SIGHASH_SINGLE) {
     return false;
   }
@@ -353,6 +354,7 @@ Signature.SIGHASH_DEFAULT       = 0x00; //!< Taproot only; implied when sighash 
 Signature.SIGHASH_ALL           = 0x01;
 Signature.SIGHASH_NONE          = 0x02;
 Signature.SIGHASH_SINGLE        = 0x03;
+Signature.SIGHASH_FORKID        = 0x40;
 Signature.SIGHASH_ANYONECANPAY  = 0x80;
 
 Signature.SIGHASH_OUTPUT_MASK = 3;

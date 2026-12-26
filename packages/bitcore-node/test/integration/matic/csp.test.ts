@@ -1,4 +1,4 @@
-import { ObjectId } from 'bson';
+import { ObjectId } from 'mongodb';
 import { expect } from 'chai';
 import { Request, Response } from 'express-serve-static-core';
 import * as sinon from 'sinon';
@@ -100,7 +100,7 @@ describe('Polygon/MATIC API', function() {
         gasPrice: 10 * 1e9
       } as IEVMTransactionInProcess;
     });
-    await CacheStorage.collection.remove({});
+    await CacheStorage.collection.deleteMany({});
     await EVMTransactionStorage.collection.deleteMany({});
     await EVMTransactionStorage.collection.insertMany(txs);
     const estimates = await Promise.all([1, 2, 3, 4].map(target => MATIC.getFee({ chain, network, target })));
@@ -121,7 +121,7 @@ describe('Polygon/MATIC API', function() {
         gasPrice: 10 * 1e9
       } as IEVMTransactionInProcess;
     });
-    await CacheStorage.collection.remove({});
+    await CacheStorage.collection.deleteMany({});
     await EVMTransactionStorage.collection.deleteMany({});
     await EVMTransactionStorage.collection.insertMany(txs);
     let estimates = await Promise.all([1, 2, 3, 4].map(target => MATIC.getFee({ chain, network, target })));
@@ -315,8 +315,8 @@ describe('Polygon/MATIC API', function() {
     const web3 = new Web3();
 
     before(async () => {
-      const res = await WalletStorage.collection.findOneAndUpdate({ name: wallet.name }, { $set: wallet }, { returnOriginal: false, upsert: true });
-      wallet = res.value as IWallet;
+      const res = await WalletStorage.collection.findOneAndUpdate({ name: wallet.name }, { $set: wallet }, { returnDocument: 'after', upsert: true });
+      wallet = res as IWallet;
       await WalletAddressStorage.collection.updateOne({ network, address }, { $set: { chain, network, wallet: (wallet._id as ObjectId), processed: true, address } }, { upsert: true });
       sandbox.stub(MATIC, 'getWeb3').resolves({ web3 });
     });

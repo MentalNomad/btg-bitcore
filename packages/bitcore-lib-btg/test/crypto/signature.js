@@ -130,6 +130,16 @@ describe('Signature', function() {
 
   describe('#fromTxFormat', function() {
 
+    it('round-trips a 64-byte DER signature with the BTG ForkID flag', function() {
+      const hex = '303e021d' + '11'.repeat(29) + '021d' + '22'.repeat(29) + '41';
+      const buf = Buffer.from(hex, 'hex');
+      Signature.isTxDER(buf).should.equal(true);
+      const sig = Signature.fromTxFormat(buf);
+      should.not.exist(sig.isSchnorr);
+      sig.nhashtype.should.equal(0x41);
+      sig.toTxFormat().toString('hex').should.equal(hex);
+    });
+
     it('should convert from this known tx-format buffer', function() {
       var buf =  Buffer.from('30450221008bab1f0a2ff2f9cb8992173d8ad73c229d31ea8e10b0f4d4ae1a0d8ed76021fa02200993a6ec81755b9111762fc2cf8e3ede73047515622792110867d12654275e7201', 'hex');
       var sig = Signature.fromTxFormat(buf);

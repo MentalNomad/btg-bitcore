@@ -3,13 +3,11 @@
 const Buffers = require('./buffers');
 const EventEmitter = require('events').EventEmitter;
 const Net = require('net');
-const Socks5Client = require('socks5-client');
-const bitcore = require('@bitpay-labs/bitcore-lib');
+const bitcore = require('@bitpay-labs/bitcore-lib-btg');
 const Messages = require('./messages');
 const util = require('util');
 
 const Networks = bitcore.Networks;
-const $ = bitcore.util.preconditions;
 
 /**
  * The Peer constructor will create an instance of Peer to send and receive messages
@@ -21,7 +19,7 @@ const $ = bitcore.util.preconditions;
  * @example
  * ```javascript
  *
- * var peer = new Peer({host: '127.0.0.1'}).setProxy('127.0.0.1', 9050);
+ * var peer = new Peer({host: '127.0.0.1'});
  * peer.on('tx', function(tx) {
  *  console.log('New transaction: ', tx.id);
  * });
@@ -44,6 +42,9 @@ function Peer(options) {
 
   if (!(this instanceof Peer)) {
     return new Peer(options);
+  }
+  if (options.proxy) {
+    throw new Error('SOCKS proxy is not supported for BTG peers');
   }
 
   if (options.socket) {
@@ -111,7 +112,7 @@ function Peer(options) {
 }
 util.inherits(Peer, EventEmitter);
 
-Peer.MAX_RECEIVE_BUFFER = 10000000;
+Peer.MAX_RECEIVE_BUFFER = Messages.MAX_FRAME_LENGTH;
 Peer.STATUS = {
   DISCONNECTED: 'disconnected',
   CONNECTING: 'connecting',
@@ -120,19 +121,10 @@ Peer.STATUS = {
 };
 
 /**
- * Set a socks5 proxy for the connection. Enables the use of the TOR network.
- * @param {String} host - IP address of the proxy
- * @param {Number} port - Port number of the proxy
- * @returns {Peer} The same Peer instance.
+ * Reject the donor SOCKS API explicitly; a proxy request must never connect directly.
  */
-Peer.prototype.setProxy = function(host, port) {
-  $.checkState(this.status === Peer.STATUS.DISCONNECTED);
-
-  this.proxy = {
-    host: host,
-    port: port
-  };
-  return this;
+Peer.prototype.setProxy = function() {
+  throw new Error('SOCKS proxy is not supported for BTG peers');
 };
 
 /**
@@ -224,20 +216,19 @@ Peer.prototype._sendPong = function(nonce) {
  * Internal function that tries to read a message from the data buffer
  */
 Peer.prototype._readMessage = function() {
-  var message = this.messages.parseBuffer(this.dataBuffer);
-  if (message) {
+  let message;
+  while ((message = this.messages.parseBuffer(this.dataBuffer))) {
     this.emit(message.command, message);
-    this._readMessage();
   }
 };
 
 /**
- * Internal function that creates a socket using a proxy if necessary.
+ * Internal function that creates a direct socket.
  * @returns {Socket} A Socket instance not yet connected.
  */
 Peer.prototype._getSocket = function() {
   if (this.proxy) {
-    return new Socks5Client(this.proxy.host, this.proxy.port);
+    throw new Error('SOCKS proxy is not supported for BTG peers');
   }
 
   return new Net.Socket();

@@ -213,7 +213,8 @@ Input.prototype.isValidSignature = function(transaction, signature, signingMetho
     signature.signature,
     signature.publicKey,
     signature.inputIndex,
-    this.output.script
+    this.output.script,
+    this.output._satoshisBN
   );
 };
 

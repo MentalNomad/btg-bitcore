@@ -19,7 +19,7 @@ describe('Buffers', function() {
     var b = buffs();
     b.length.should.equal(8);
     b.skip(100);
-    b.buffers.should.deep.equal([]);
+    b.slice().length.should.equal(0);
     b.length.should.equal(0);
   });
 
@@ -27,7 +27,7 @@ describe('Buffers', function() {
     var b = buffs();
     b.length.should.equal(8);
     b.skip(8);
-    b.buffers.should.deep.equal([]);
+    b.slice().length.should.equal(0);
     b.length.should.equal(0);
   });
 
@@ -41,23 +41,21 @@ describe('Buffers', function() {
     var b = buffs();
     b.skip(1);
     b.length.should.equal(7);
-    b.buffers[0].should.deep.equal(Buffer.from('23', 'hex'));
+    b.slice().toString('hex').should.equal('23456789abcdef');
   });
 
   it('remove the first three buffers', function() {
     var b = buffs();
     b.skip(6);
     b.length.should.equal(2);
-    should.not.exist(b.buffers[1]);
-    should.not.exist(b.buffers[2]);
-    should.not.exist(b.buffers[3]);
+    b.slice().toString('hex').should.equal('cdef');
   });
 
   it('remove part of the fourth buffer', function() {
     var b = buffs();
     b.skip(7);
     b.length.should.equal(1);
-    b.buffers[0].should.deep.equal(Buffer.from('ef', 'hex'));
+    b.slice().toString('hex').should.equal('ef');
   });
 
 });

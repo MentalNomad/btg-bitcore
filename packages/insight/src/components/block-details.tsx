@@ -2,7 +2,7 @@ import {motion} from 'framer-motion';
 import nProgress from 'nprogress';
 import {FC, memo, useEffect, useState} from 'react';
 import InfiniteScroll from 'react-infinite-scroll-component';
-import {useNavigate} from 'react-router-dom';
+import {useNavigate} from 'react-router';
 import {fetcher} from '../api/api';
 import {DisplayFlex} from '../assets/styles/global';
 import {Grid} from '../assets/styles/grid';
@@ -193,7 +193,7 @@ const BlockDetails: FC<BlockDetailsProps> = ({currency, network, block}) => {
 
               <SecondaryTitle>Transactions</SecondaryTitle>
 
-              {transactionList.length ? (
+              {transactionList?.length ? (
                 <InfiniteScroll
                   next={() => loadMore()}
                   hasMore={hasMore}

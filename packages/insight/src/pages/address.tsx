@@ -15,7 +15,7 @@ import {Tile, TileDescription} from '../assets/styles/tile';
 import {TransactionBodyCol, TransactionTileBody} from '../assets/styles/transaction';
 import {routerFadeIn} from '../utilities/animations';
 import {motion} from 'framer-motion';
-import {useParams} from 'react-router-dom';
+import {useParams} from 'react-router';
 import {useAppDispatch} from '../utilities/hooks';
 import {changeCurrency, changeNetwork} from '../store/app.actions';
 

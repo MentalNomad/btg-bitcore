@@ -15,7 +15,7 @@ export type IBtcBlock = IBlock & {
   version: number;
   merkleRoot: string;
   bits: number;
-  nonce: number;
+  nonce: number | string;
   feeData?: FeeData;
 };
 
@@ -24,6 +24,37 @@ interface FeeData {
   median: number;
   mode: number;
   feeTotal: number;
+}
+
+export function deriveBitcoinBlockHeight(params: {
+  chain: string;
+  network: string;
+  previousHeight?: number;
+  initialHeight?: number;
+  header: BitcoinHeaderObj;
+}) {
+  const height = params.previousHeight != null ? params.previousHeight + 1 : params.initialHeight || 0;
+  if (params.chain === 'BTG') {
+    const embeddedHeight = params.header.wireHeight ?? params.header.height ?? 0;
+    const activationHeights: Record<string, number> = {
+      mainnet: 491407,
+      testnet: 1,
+      testnet3: 1,
+      notarynet: 1,
+      regtest: 2000
+    };
+    const activationHeight = activationHeights[params.network];
+    if (activationHeight == null) {
+      throw new Error(`Unknown BTG network ${params.network}`);
+    }
+    if (height >= activationHeight && embeddedHeight === 0) {
+      throw new Error(`BTG header at height ${height} must include its embedded height`);
+    }
+    if (embeddedHeight !== 0 && embeddedHeight !== height) {
+      throw new Error(`BTG header height ${embeddedHeight} does not match derived chain height ${height}`);
+    }
+  }
+  return height;
 }
 
 @LoggifyClass
@@ -115,7 +146,13 @@ export class BitcoinBlock extends BaseBlock<IBtcBlock> {
       }
     })();
 
-    const height = previousBlock?.height! + 1 || params.initialHeight || 0;
+    const height = deriveBitcoinBlockHeight({
+      chain,
+      network,
+      previousHeight: previousBlock?.height,
+      initialHeight: params.initialHeight,
+      header
+    });
     logger.debug('Setting blockheight: ' + height);
 
     const convertedBlock: IBtcBlock = {
@@ -178,7 +215,7 @@ export class BitcoinBlock extends BaseBlock<IBtcBlock> {
 
     await CoinStorage.collection.updateMany(
       { chain, network, spentHeight: { $gte: localTip.height } },
-      { $set: { spentTxid: null, spentHeight: SpentHeightIndicators.unspent } }
+      { $set: { spentHeight: SpentHeightIndicators.unspent }, $unset: { spentTxid: '' } }
     );
 
     logger.debug('Removed data from above blockHeight: %o', localTip.height);

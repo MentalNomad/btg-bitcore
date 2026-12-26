@@ -20,7 +20,7 @@ export const FeeMetadataSpan: FC<{ range: string }> = ({ range }) => {
   return (
     <span>
       <span style={{marginRight: '8px'}}>
-        {average.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} sats/byte
+        {average.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} sats/vB
       </span>
       <span style={{color: '#555'}}>Last {numBlocks} Blocks</span>
     </span>

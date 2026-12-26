@@ -15,7 +15,7 @@ import InfiniteScroll from 'react-infinite-scroll-component';
 import {fetcher} from 'src/api/api';
 import InfiniteScrollLoadSpinner from './infinite-scroll-load-spinner';
 import Info from './info';
-import {useNavigate} from 'react-router-dom';
+import {useNavigate} from 'react-router';
 import {useBlocks} from 'src/contexts';
 
 const BlockListTableRow = styled.tr`

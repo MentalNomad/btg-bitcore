@@ -6,14 +6,14 @@ var bitcore = module.exports;
 bitcore.version = 'v' + require('./package.json').version;
 bitcore.versionGuard = function(version) {
   if (version !== undefined) {
-    var message = 'More than one instance of bitcore-lib found. ' +
-      'Please make sure to require bitcore-lib and check that submodules do' +
-      ' not also include their own bitcore-lib dependency.';
+    var message = 'More than one instance of bitcore-lib-btg found. ' +
+      'Please make sure to require bitcore-lib-btg and check that submodules do' +
+      ' not also include their own bitcore-lib-btg dependency.';
     throw new Error(message);
   }
 };
-bitcore.versionGuard(global._bitcore);
-global._bitcore = bitcore.version;
+bitcore.versionGuard(global._bitcoreBtg);
+global._bitcoreBtg = bitcore.version;
 
 // crypto
 bitcore.crypto = {};
@@ -63,7 +63,7 @@ bitcore.Unit = require('./lib/unit');
 // dependencies, subject to change
 bitcore.deps = {};
 bitcore.deps.bnjs = require('bn.js');
-bitcore.deps.bs58 = require('bs58');
+bitcore.deps.bs58 = require('bs58').default;
 bitcore.deps.Buffer = Buffer;
 bitcore.deps.elliptic = require('elliptic');
 bitcore.deps._ = require('lodash');

@@ -1,11 +1,12 @@
 'use strict';
 
 const chai = require('chai');
-const Buffers = require('buffers');
+const Buffers = require('../../lib/buffers');
 const P2P = require('../../');
-const bitcore = require('@bitpay-labs/bitcore-lib');
+const bitcore = require('@bitpay-labs/bitcore-lib-btg');
 const Data = require('../data/messages'); // todo merge with commandData
 const commandData = require('../data/messages.json');
+const wire = require('../wire-fixtures');
 
 const should = chai.should();
 const Messages = P2P.Messages;
@@ -18,7 +19,7 @@ function getPayloadBuffer(messageBuffer) {
 describe('Messages', function() {
 
   var buildMessage = function(hex) {
-    var m = Buffers();
+    var m = new Buffers();
     m.push(Buffer.from(hex, 'hex'));
     return m;
   };
@@ -72,13 +73,14 @@ describe('Messages', function() {
     Object.keys(messages.builder.commandsMap).forEach(function(command) {
       var name = messages.builder.commandsMap[command];
       it(name, function(done) {
-        var payloadBuffer = getPayloadBuffer(commandData[command].message);
+        var expectedBuffer = wire.btgMessages[command] ||
+          wire.reframeBitcoinStream(Buffer.from(commandData[command].message, 'hex'));
+        var payloadBuffer = expectedBuffer.subarray(24);
         should.exist(messages[name]);
         var message = messages[name].fromBuffer(payloadBuffer);
         var outputBuffer = message.getPayload();
         outputBuffer.toString('hex').should.equal(payloadBuffer.toString('hex'));
         outputBuffer.should.deep.equal(payloadBuffer);
-        var expectedBuffer = Buffer.from(commandData[command].message, 'hex');
         message.toBuffer().should.deep.equal(expectedBuffer);
         done();
       });
@@ -99,6 +101,10 @@ describe('Messages', function() {
 
   describe('messages.Version', function() {
     var messages = new Messages();
+    it('advertises NODE_NETWORK and NODE_WITNESS by default', function() {
+      messages.Version().services.toNumber().should.equal(9);
+    });
+
     it('#fromBuffer works w/o fRelay arg', function() {
       var payloadBuffer = getPayloadBuffer(Data.version.messagenofrelay);
       var message = messages.Version.fromBuffer(payloadBuffer);
@@ -124,6 +130,13 @@ describe('Messages', function() {
 
     var constructors = messages.builder.inventoryCommands;
     var fakeHash = 'e2dfb8afe1575bfacae1a0b4afc49af7ddda69285857267bae0e22be15f74a3a';
+
+    it('uses witness inventory types for getdata requests only', function() {
+      messages.GetData.forTransaction(fakeHash).inventory[0].type.should.equal(P2P.Inventory.TYPE.WITNESS_TX);
+      messages.GetData.forBlock(fakeHash).inventory[0].type.should.equal(P2P.Inventory.TYPE.WITNESS_BLOCK);
+      messages.Inventory.forTransaction(fakeHash).inventory[0].type.should.equal(P2P.Inventory.TYPE.TX);
+      messages.Inventory.forBlock(fakeHash).inventory[0].type.should.equal(P2P.Inventory.TYPE.BLOCK);
+    });
 
     describe('#forTransaction', function() {
       constructors.forEach(function(command) {
@@ -163,9 +176,7 @@ describe('Messages', function() {
 
   describe('#parseBuffer', function() {
     it('fails with invalid command', function() {
-      var invalidCommand = 'f9beb4d96d616c6963696f757300000025000000bd5e830c' +
-        '0102000000ec3995c1bf7269ff728818a65e53af00cbbee6b6eca8ac9ce7bc79d87' +
-        '7041ed8';
+      var invalidCommand = wire.frame('malicious').toString('hex');
       var fails = function() {
         var bufs = buildMessage(invalidCommand);
         messages.parseBuffer(bufs);
@@ -173,21 +184,41 @@ describe('Messages', function() {
       fails.should.throw('Unsupported message command: malicious');
     });
 
-    it('ignores malformed messages', function() {
-      var malformed1 = 'd8c4c3d976657273696f6e000000000065000000fc970f1772110' +
-        '1000100000000000000ba6288540000000001000000000000000000000000000000' +
-        '0000ffffba8886dceab0010000000000000000000000000000000000ffff0509552' +
-        '2208de7e1c1ef80a1cea70f2f5361746f7368693a302e392e312fa317050001';
-      var malformed2 = 'f9beb4d967657464617461000000000089000000d88134740102' +
-        '0000006308e4a380c949dbad182747b0f7b6a89e874328ca41f37287f74a81b8f84' +
-        '86d';
-      var malformed3 = 'f9beb4d967657464617461000000000025000000616263640102' +
-        '00000069ebcbc34a4f9890da9aea0f773beba883a9afb1ab9ad7647dd4a1cd346c3' +
-        '728';
-      [malformed1, malformed2, malformed3].forEach(function(malformed) {
-        var ret = messages.parseBuffer(buildMessage(malformed));
-        should.not.exist(ret);
-      });
+    it('ignores a correctly checksummed packet with BTC magic', function() {
+      should.not.exist(messages.parseBuffer(buildMessage(commandData.ping.message)));
+    });
+
+    it('resynchronizes past junk and a split magic/header without dropping coalesced frames', function() {
+      const data = new Buffers();
+      const ping = wire.frame('ping', Buffer.from('0001020304050607', 'hex'));
+      data.push(Buffer.concat([Buffer.alloc(32, 0xff), ping.subarray(0, 2)]));
+      should.not.exist(messages.parseBuffer(data));
+      data.length.should.equal(3);
+      data.push(ping.subarray(2, 18));
+      should.not.exist(messages.parseBuffer(data));
+      data.push(Buffer.concat([ping.subarray(18), wire.frame('verack')]));
+      messages.parseBuffer(data).nonce.toString('hex').should.equal('0001020304050607');
+      messages.parseBuffer(data).command.should.equal('verack');
+      data.length.should.equal(0);
+    });
+
+    it('discards a bad checksum and reads the next complete BTG frame', function() {
+      const bad = wire.frame('ping', Buffer.alloc(8));
+      bad[20] ^= 1;
+      const data = new Buffers();
+      data.push(Buffer.concat([bad, wire.frame('verack')]));
+      messages.parseBuffer(data).command.should.equal('verack');
+      data.length.should.equal(0);
+    });
+
+    it('rejects an oversized unsigned payload length before buffering its body', function() {
+      for (const length of [Messages.MAX_FRAME_LENGTH, 0xffffffff]) {
+        const header = wire.frame('ping');
+        header.writeUInt32LE(length, 16);
+        const data = new Buffers();
+        data.push(header);
+        (() => messages.parseBuffer(data)).should.throw('BTG P2P frame exceeds receive limit');
+      }
     });
 
   });

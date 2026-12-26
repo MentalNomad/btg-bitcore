@@ -4,7 +4,7 @@ import {Chart as ChartJS} from 'chart.js';
 import {colorCodes, size} from 'src/utilities/constants';
 import {BitcoinBlockType} from 'src/utilities/models';
 import styled from 'styled-components';
-import {getName} from 'src/utilities/helper-methods';
+import {getCurrencyLogo, getName} from 'src/utilities/helper-methods';
 import Dropdown from './dropdown';
 import {useBlocks} from 'src/contexts';
 import {FeeMetadataSpan, PriceMetadataSpan} from './graph-metadata-spans';
@@ -86,6 +86,7 @@ const ChainHeader: FC<{ currency: string; network: string }> = ({ currency, netw
   const [priceSelectedRange, setPriceSelectedRange] = useState('23 Hours');
 
   const hasFees = blocks?.at(0)?.feeData !== undefined;
+  const hasPrice = network === 'mainnet' && Number.isFinite(price) && price > 0 && priceList.length > 1;
 
   useEffect(() => {
     if (feeChartRef.current && blocks && hasFees) {
@@ -201,7 +202,7 @@ const ChainHeader: FC<{ currency: string; network: string }> = ({ currency, netw
       maintainAspectRatio: false,
       tension: 0,
     };
-    if (priceChartRef.current) {
+    if (priceChartRef.current && hasPrice) {
       if (priceChartInstanceRef.current) {
         priceChartInstanceRef.current.destroy();
       }
@@ -215,19 +216,19 @@ const ChainHeader: FC<{ currency: string; network: string }> = ({ currency, netw
     return () => {
       priceChartInstanceRef.current?.destroy();
     };
-  }, [priceList, priceSelectedRange, currency]);
+  }, [priceList, priceSelectedRange, currency, hasPrice]);
 
   return (
     <div>
       <span style={{fontSize: '50px', fontWeight: 'bold'}}>Blocks </span>
         <img
-          src={`https://bitpay.com/img/icon/currencies/${currency}.svg`}
+          src={getCurrencyLogo(currency)}
           alt={currency}
           style={{height: '25px', marginBottom: '0.25rem'}}
         />
       <ChartContainer>
         <ChartTile fullWidth={!hasFees}>
-          { error ?  <Info type={'error'} message={error} />:
+          { error ?  <Info type={'error'} message={error} /> : hasPrice ?
             <>
               <span>{getName(currency)} Exchange Rate</span>
               <div style={{display: 'flex', justifyContent: 'space-between'}}>
@@ -239,13 +240,17 @@ const ChainHeader: FC<{ currency: string; network: string }> = ({ currency, netw
                 <canvas ref={priceChartRef} aria-label='price line chart' role='img' />
               </div>
             </>
+            : <>
+              <span>{getName(currency)} Exchange Rate</span>
+              <ChartTileHeader>Unavailable on {network}</ChartTileHeader>
+            </>
           }
         </ChartTile>
         { hasFees &&
           <ChartTile>
             <span>{getName(currency)} Fee</span>
             <div style={{display: 'flex', justifyContent: 'space-between'}}>
-              <ChartTileHeader>{blocks?.at(0)?.feeData?.median.toLocaleString()} sats/byte</ChartTileHeader>
+              <ChartTileHeader>{blocks?.at(0)?.feeData?.median.toLocaleString()} sats/vB</ChartTileHeader>
               <Dropdown options={feeRanges} value={feeSelectedRange} onChange={setFeesSelectedRange} style={{width: '130px'}} />
             </div>
             <FeeMetadataSpan range={feeSelectedRange} />

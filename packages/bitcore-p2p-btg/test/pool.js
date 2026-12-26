@@ -1,7 +1,7 @@
 'use strict';
 
 const chai = require('chai');
-const bitcore = require('@bitpay-labs/bitcore-lib');
+const bitcore = require('@bitpay-labs/bitcore-lib-btg');
 const P2P = require('../');
 const dns = require('dns');
 const sinon = require('sinon');

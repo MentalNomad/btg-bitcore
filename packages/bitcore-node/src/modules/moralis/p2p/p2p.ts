@@ -1,5 +1,5 @@
 import { CryptoRpc } from '@bitpay-labs/crypto-rpc';
-import { Cursor } from 'mongodb';
+import { Readable } from 'stream';
 import logger, { timestamp } from '../../../logger';
 import { CoinEvent, EventStorage } from '../../../models/events';
 import { StateStorage } from '../../../models/state';
@@ -21,7 +21,7 @@ export class MoralisP2PWorker extends BaseP2PWorker {
   private syncInterval?: NodeJS.Timeout;
   private addressSub?: IAddressSubscription;
   private chainId?: bigint;
-  private webhookTail?: Cursor;
+  private webhookTail?: Readable;
   private bestBlock: number;
   private chainNetworkStr: string;
   private csp: MoralisStateProvider;
@@ -46,7 +46,7 @@ export class MoralisP2PWorker extends BaseP2PWorker {
   async stop() {
     this.stopping = true;
     clearInterval(this.syncInterval);
-    await this.webhookTail?.close();
+    this.webhookTail?.destroy();
     await this.unregisterSyncingNode();
     (this.web3?.currentProvider as any)?.disconnect?.();
   }
@@ -86,7 +86,7 @@ export class MoralisP2PWorker extends BaseP2PWorker {
   }
 
   async sync(): Promise<void> {
-    const { value: state } = await StateStorage.getSingletonState();
+    const state = await StateStorage.getSingletonState();
     let currentHeight: number = state?.verifiedBlockHeight?.[this.chain]?.[this.network] || 0;
     let syncing = false;
 
@@ -194,7 +194,7 @@ export class MoralisP2PWorker extends BaseP2PWorker {
 
       { // Remove inactive addresses
         const state = await StateStorage.getSingletonState();
-        const lastUpdate = state.value?.lastAddressSubscriptionUpdate?.[this.chain]?.[this.network];
+        const lastUpdate = state?.lastAddressSubscriptionUpdate?.[this.chain]?.[this.network];
         
         const inactiveAddresses = await WalletAddressStorage.collection.find({
           chain: this.chain,

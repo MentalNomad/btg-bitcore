@@ -12,7 +12,7 @@ import {
 } from '../assets/styles/transaction';
 import {Tile, TileDescription} from '../assets/styles/tile';
 import ArrowSvg from '../assets/images/arrow.svg';
-import {useNavigate} from 'react-router-dom';
+import {useNavigate} from 'react-router';
 
 interface TransactionDetailsEthProps {
   transaction: TransactionEth | CoinsListEth;

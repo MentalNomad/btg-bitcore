@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">Bitcoin Gold</title>
+  <circle cx="32" cy="32" r="30" fill="#ebaF16"/>
+  <circle cx="32" cy="32" r="25" fill="#101820"/>
+  <path fill="#ebaF16" d="M21 16h16c8 0 13 4 13 10 0 4-2 7-6 9 5 2 7 5 7 10 0 8-6 12-15 12H21V16zm10 8v8h5c3 0 5-1 5-4s-2-4-5-4h-5zm0 16v9h6c3 0 5-2 5-5s-2-4-6-4h-5z"/>
+  <path stroke="#ebaF16" stroke-width="3" d="M27 11v8m10-8v8M27 53v7m10-7v7"/>
+</svg>
