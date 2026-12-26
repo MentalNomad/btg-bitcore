@@ -31,9 +31,9 @@ inherits(PublicKeyInput, Input);
  */
 PublicKeyInput.prototype.getSighash = function(transaction, publicKey, index, sigtype) {
   $.checkState(this.output instanceof Output, 'this.output is not an instance of Output');
-  sigtype = sigtype || Signature.SIGHASH_ALL;
+  sigtype = sigtype || (Signature.SIGHASH_ALL | Signature.SIGHASH_FORKID);
 
-  const sighash = Sighash.sighash(transaction, sigtype, index, this.output.script);
+  const sighash = Sighash.sighash(transaction, sigtype, index, this.output.script, this.output._satoshisBN);
   // sighash() returns data little endian but it must be signed big endian, hence the reverse
   return sighash.reverse();
 };
@@ -49,7 +49,7 @@ PublicKeyInput.prototype.getSighash = function(transaction, publicKey, index, si
  */
 PublicKeyInput.prototype.getSignatures = function(transaction, privateKey, index, sigtype, hashData, signingMethod) {
   $.checkState(this.output instanceof Output);
-  sigtype = sigtype || Signature.SIGHASH_ALL;
+  sigtype = sigtype || (Signature.SIGHASH_ALL | Signature.SIGHASH_FORKID);
   var publicKey = privateKey.toPublicKey();
   if (publicKey.toString() === this.output.script.getPublicKey().toString('hex')) {
     return [new TransactionSignature({
@@ -57,7 +57,7 @@ PublicKeyInput.prototype.getSignatures = function(transaction, privateKey, index
       prevTxId: this.prevTxId,
       outputIndex: this.outputIndex,
       inputIndex: index,
-      signature: Sighash.sign(transaction, privateKey, sigtype, index, this.output.script),
+      signature: Sighash.sign(transaction, privateKey, sigtype, index, this.output.script, this.output._satoshisBN),
       sigtype: sigtype
     })];
   }

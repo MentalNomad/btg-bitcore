@@ -109,7 +109,10 @@ Block.fromBufferReader = function fromBufferReader(br) {
  * @returns {Block} - An instance of block
  */
 Block.fromBuffer = function fromBuffer(buf) {
-  return Block.fromBufferReader(new BufferReader(buf));
+  var br = new BufferReader(buf);
+  var block = Block.fromBufferReader(br);
+  $.checkState(br.finished(), 'Unexpected trailing bytes after BTG block');
+  return block;
 };
 
 /**
@@ -256,10 +259,7 @@ var idProperty = {
    * @returns {string} - The big endian hash buffer of the header
    */
   get: function() {
-    if (!this._id) {
-      this._id = this.header.id;
-    }
-    return this._id;
+    return this.header.id;
   },
   set: _.noop
 };

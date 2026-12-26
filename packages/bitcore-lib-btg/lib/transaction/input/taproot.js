@@ -7,6 +7,12 @@ const TransactionSignature = require('../signature');
 const Output = require('../output');
 const PrivateKey = require('../../privatekey');
 
+const BTG_TAPROOT_DISABLED = 'Bitcoin Gold Taproot signing and verification are not qualified';
+
+function rejectUnqualifiedTaproot() {
+  throw new Error(BTG_TAPROOT_DISABLED);
+}
+
 function TaprootInput() {
   PubKeyHashInput.apply(this, arguments);
 }
@@ -24,6 +30,7 @@ inherits(TaprootInput, PubKeyHashInput);
  * @return {Array<TransactionSignature>}
  */
 TaprootInput.prototype.getSignatures = function(transaction, privateKey, index, sigtype, hashData, signingMethod, merkleRoot) {
+  rejectUnqualifiedTaproot();
   $.checkState(this.output instanceof Output, 'this.output is not an instance of Output');
   sigtype = sigtype || Signature.SIGHASH_DEFAULT;
   
@@ -60,6 +67,7 @@ TaprootInput.prototype.getSignatures = function(transaction, privateKey, index, 
  * @returns {Buffer}
  */
 TaprootInput.prototype.getSighash = function(transaction, publicKey, index, sigtype) {
+  rejectUnqualifiedTaproot();
   $.checkState(this.output instanceof Output, 'this.output is not an instance of Output');
   sigtype = sigtype || Signature.SIGHASH_DEFAULT;
   
@@ -69,6 +77,7 @@ TaprootInput.prototype.getSighash = function(transaction, publicKey, index, sigt
 
 
 TaprootInput.prototype.isValidSignature = function(transaction, signature) {
+  rejectUnqualifiedTaproot();
   $.checkState(transaction.inputs.indexOf(this) >= 0, 'Signature has no matching input');
   $.checkState(this.output instanceof Output, 'output is not instance of Output');
   
@@ -105,6 +114,7 @@ TaprootInput.prototype.isFullySigned = function() {
  * @return {TaprootInput} this, for chaining
  */
 TaprootInput.prototype.addSignature = function(transaction, signature) {
+  rejectUnqualifiedTaproot();
   if (this.isValidSignature(transaction, signature)) {
     this.setWitnesses([
       signature.signature.toBuffer(),

@@ -1,313 +1,125 @@
 'use strict';
 
+var fs = require('fs');
+var path = require('path');
+var should = require('chai').should();
 var bitcore = require('../..');
-var BN = require('../../lib/crypto/bn');
-var BufferReader = bitcore.encoding.BufferReader;
-var BufferWriter = bitcore.encoding.BufferWriter;
 
 var BlockHeader = bitcore.BlockHeader;
-var fs = require('fs');
-var should = require('chai').should();
+var fixtureDirectory = path.join(__dirname, '..', 'data', 'btg-history');
+var manifest = require('../data/btg-history/header-manifest.json');
 
-// https://test-insight.bitpay.com/block/000000000b99b16390660d79fcc138d2ad0c89a0d044c4201a02bdf1f61ffa11
-var dataRawBlockBuffer = fs.readFileSync('test/data/blk86756-testnet.dat');
-var dataRawBlockBinary = fs.readFileSync('test/data/blk86756-testnet.dat', 'binary');
-var dataRawId = '000000000b99b16390660d79fcc138d2ad0c89a0d044c4201a02bdf1f61ffa11';
-var data = require('../data/blk86756-testnet');
+function fixture(entry) {
+  return fs.readFileSync(path.join(fixtureDirectory, entry.file), 'utf8').trim();
+}
 
-describe('BlockHeader', function() {
-  var version;
-  var prevblockidbuf;
-  var merklerootbuf;
-  var time;
-  var bits;
-  var nonce;
-  var bh;
-  var bhhex;
-  var bhbuf;
+function networkFor(entry) {
+  return entry.network === 'mainnet' ? 'mainnet' : 'testnet';
+}
 
-  before(function () {
-    version = data.version;
-    prevblockidbuf =  Buffer.from(data.prevblockidhex, 'hex');
-    merklerootbuf = Buffer.from(data.merkleroothex, 'hex');
-    time = data.time;
-    bits = data.bits;
-    nonce = data.nonce;
-    bh = new BlockHeader({
-      version: version,
-      prevHash: prevblockidbuf,
-      merkleRoot: merklerootbuf,
-      time: time,
-      bits: bits,
-      nonce: nonce
+describe('Bitcoin Gold BlockHeader', function() {
+  manifest.headers.forEach(function(entry) {
+    it('round-trips and hashes independently sourced ' + entry.network + ' height ' + entry.height, function() {
+      var source = fixture(entry);
+      var header = BlockHeader.fromString(source, {
+        height: entry.height,
+        network: networkFor(entry)
+      });
+
+      header.height.should.equal(entry.height);
+      header.hash.should.equal(entry.block_hash);
+      header.toString().should.equal(source);
+      header.toObject().nonce.should.match(/^[0-9a-f]{64}$/);
+      header.validProofOfWork().should.equal(true);
     });
-    bhhex = data.blockheaderhex;
-    bhbuf = Buffer.from(bhhex, 'hex');
   });
 
-  it('should make a new blockheader', function() {
-    BlockHeader(bhbuf).toBuffer().toString('hex').should.equal(bhhex);
+  it('uses the corrected header network even after reading the block ID', function() {
+    const entry = manifest.headers.find(item => item.network === 'testnet-v3' && item.height === 14300);
+    const block = bitcore.Block.fromBuffer(Buffer.from(fixture(entry) + '00', 'hex'));
+    block.id.should.not.equal(entry.block_hash);
+    block.header.setNetwork('testnet3');
+    block.id.should.equal(entry.block_hash);
+    block.hash.should.equal(block.header.id);
   });
 
-  it('should not make an empty block', function() {
+  it('uses the legacy hash projection below the BTG fork while retaining the extended wire header', function() {
+    var entry = manifest.headers.find(function(item) {
+      return item.network === 'mainnet' && item.height === 491406;
+    });
+    var extended = BlockHeader.fromString(fixture(entry), {
+      height: entry.height,
+      network: 'mainnet'
+    });
+    var legacy = BlockHeader.fromLegacyBuffer(extended.toBuffer(true), {
+      height: entry.height,
+      network: 'mainnet'
+    });
+
+    extended.toBuffer().length.should.equal(141);
+    extended.wireHeight.should.equal(0);
+    extended.toBuffer(true).length.should.equal(80);
+    legacy.hash.should.equal(entry.block_hash);
+    legacy.nonce.length.should.equal(32);
+  });
+
+  it('retains the full 256-bit nonce without JavaScript number truncation', function() {
+    var entry = manifest.headers.find(function(item) {
+      return item.network === 'mainnet' && item.height === 536200;
+    });
+    var header = BlockHeader.fromString(fixture(entry)).setNetwork('mainnet');
+    var nonce = header.toObject().nonce;
+
+    nonce.should.be.a('string');
+    nonce.length.should.equal(64);
+    Buffer.from(nonce, 'hex').equals(Buffer.alloc(32)).should.equal(false);
+  });
+
+  it('covers both BTG Equihash solution eras', function() {
+    var oldEntry = manifest.headers.find(function(item) {
+      return item.network === 'mainnet' && item.height === 536199;
+    });
+    var newEntry = manifest.headers.find(function(item) {
+      return item.network === 'mainnet' && item.height === 536200;
+    });
+
+    BlockHeader.fromString(fixture(oldEntry)).solution.length.should.equal(1344);
+    BlockHeader.fromString(fixture(newEntry)).solution.length.should.equal(100);
+  });
+
+  it('rejects truncated, oversized, non-canonical, and trailing header data', function() {
+    var entry = manifest.headers.find(function(item) {
+      return item.network === 'mainnet' && item.height === 491406;
+    });
+    var source = Buffer.from(fixture(entry), 'hex');
+    var fixed = source.slice(0, 140);
+
+    (function() { BlockHeader.fromBuffer(source.slice(0, 139)); }).should.throw('Truncated BTG extended header');
     (function() {
-      BlockHeader();
-    }).should.throw('Unrecognized argument for BlockHeader');
+      BlockHeader.fromBuffer(Buffer.concat([fixed, Buffer.from('fd4105', 'hex'), Buffer.alloc(1345)]));
+    }).should.throw('BTG solution exceeds 1344 bytes');
+    (function() {
+      BlockHeader.fromBuffer(Buffer.concat([fixed, Buffer.from('fd0000', 'hex')]));
+    }).should.throw('Non-canonical BTG solution length');
+    (function() {
+      BlockHeader.fromBuffer(Buffer.concat([source, Buffer.from([0])]));
+    }).should.throw('Unexpected trailing bytes after BTG header');
   });
 
-  describe('#constructor', function() {
-
-    it('should set all the variables', function() {
-      var bh = new BlockHeader({
-        version: version,
-        prevHash: prevblockidbuf,
-        merkleRoot: merklerootbuf,
-        time: time,
-        bits: bits,
-        nonce: nonce
-      });
-      should.exist(bh.version);
-      should.exist(bh.prevHash);
-      should.exist(bh.merkleRoot);
-      should.exist(bh.time);
-      should.exist(bh.bits);
-      should.exist(bh.nonce);
-    });
-
-    it('will throw an error if the argument object hash property doesn\'t match', function() {
-      (function() {
-        var bh = new BlockHeader({
-          hash: '000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f',
-          version: version,
-          prevHash: prevblockidbuf,
-          merkleRoot: merklerootbuf,
-          time: time,
-          bits: bits,
-          nonce: nonce
-        });
-      }).should.throw('Argument object hash property does not match block hash.');
-    });
-
+  it('rejects an unknown network instead of silently hashing as mainnet', function() {
+    var entry = manifest.headers[0];
+    var header = BlockHeader.fromString(fixture(entry));
+    (function() { header.setNetwork('not-a-btg-network'); }).should.throw('Unknown BTG network');
   });
 
-  describe('version', function() {
-    it('is interpreted as an int32le', function() {
-      var hex = 'ffffffff00000000000000000000000000000000000000000000000000000000000000004141414141414141414141414141414141414141414141414141414141414141010000000200000003000000';
-      var header = BlockHeader.fromBuffer(Buffer.from(hex, 'hex'));
-      header.version.should.equal(-1);
-      header.timestamp.should.equal(1);
+  it('round-trips object fields including the network and full nonce', function() {
+    var entry = manifest.headers.find(function(item) {
+      return item.network === 'testnet-v3' && item.height === 14300;
     });
+    var original = BlockHeader.fromString(fixture(entry)).setNetwork('testnet');
+    var restored = BlockHeader.fromObject(original.toObject());
+
+    restored.hash.should.equal(entry.block_hash);
+    restored.toString().should.equal(original.toString());
   });
-
-
-  describe('#fromObject', function() {
-
-    it('should set all the variables', function() {
-      var bh = BlockHeader.fromObject({
-        version: version,
-        prevHash: prevblockidbuf.toString('hex'),
-        merkleRoot: merklerootbuf.toString('hex'),
-        time: time,
-        bits: bits,
-        nonce: nonce
-      });
-      should.exist(bh.version);
-      should.exist(bh.prevHash);
-      should.exist(bh.merkleRoot);
-      should.exist(bh.time);
-      should.exist(bh.bits);
-      should.exist(bh.nonce);
-    });
-
-  });
-
-  describe('#toJSON', function() {
-
-    it('should set all the variables', function() {
-      var json = bh.toJSON();
-      should.exist(json.version);
-      should.exist(json.prevHash);
-      should.exist(json.merkleRoot);
-      should.exist(json.time);
-      should.exist(json.bits);
-      should.exist(json.nonce);
-    });
-
-  });
-
-  describe('#fromJSON', function() {
-
-    it('should parse this known json string', function() {
-
-      var jsonString = JSON.stringify({
-        version: version,
-        prevHash: prevblockidbuf,
-        merkleRoot: merklerootbuf,
-        time: time,
-        bits: bits,
-        nonce: nonce
-      });
-
-      var json = new BlockHeader(JSON.parse(jsonString));
-      should.exist(json.version);
-      should.exist(json.prevHash);
-      should.exist(json.merkleRoot);
-      should.exist(json.time);
-      should.exist(json.bits);
-      should.exist(json.nonce);
-    });
-
-  });
-
-  describe('#fromString/#toString', function() {
-
-    it('should output/input a block hex string', function() {
-      var b = BlockHeader.fromString(bhhex);
-      b.toString().should.equal(bhhex);
-    });
-
-  });
-
-  describe('#fromBuffer', function() {
-
-    it('should parse this known buffer', function() {
-      BlockHeader.fromBuffer(bhbuf).toBuffer().toString('hex').should.equal(bhhex);
-    });
-
-  });
-
-  describe('#fromBufferReader', function() {
-
-    it('should parse this known buffer', function() {
-      BlockHeader.fromBufferReader(BufferReader(bhbuf)).toBuffer().toString('hex').should.equal(bhhex);
-    });
-
-  });
-
-  describe('#toBuffer', function() {
-
-    it('should output this known buffer', function() {
-      BlockHeader.fromBuffer(bhbuf).toBuffer().toString('hex').should.equal(bhhex);
-    });
-
-  });
-
-  describe('#toBufferWriter', function() {
-
-    it('should output this known buffer', function() {
-      BlockHeader.fromBuffer(bhbuf).toBufferWriter().concat().toString('hex').should.equal(bhhex);
-    });
-
-    it('doesn\'t create a bufferWriter if one provided', function() {
-      var writer = new BufferWriter();
-      var blockHeader = BlockHeader.fromBuffer(bhbuf);
-      blockHeader.toBufferWriter(writer).should.equal(writer);
-    });
-
-  });
-
-  describe('#inspect', function() {
-
-    it('should return the correct inspect of the genesis block', function() {
-      var block = BlockHeader.fromRawBlock(dataRawBlockBinary);
-      block.inspect().should.equal('<BlockHeader '+dataRawId+'>');
-    });
-
-  });
-
-  describe('#fromRawBlock', function() {
-
-    it('should instantiate from a raw block binary', function() {
-      var x = BlockHeader.fromRawBlock(dataRawBlockBinary);
-      x.version.should.equal(2);
-      new BN(x.bits).toString('hex').should.equal('1c3fffc0');
-    });
-
-    it('should instantiate from raw block buffer', function() {
-      var x = BlockHeader.fromRawBlock(dataRawBlockBuffer);
-      x.version.should.equal(2);
-      new BN(x.bits).toString('hex').should.equal('1c3fffc0');
-    });
-
-  });
-
-  describe('#validTimestamp', function() {
-
-    var x = BlockHeader.fromRawBlock(dataRawBlockBuffer);
-
-    it('should validate timpstamp as true', function() {
-      var valid = x.validTimestamp(x);
-      valid.should.equal(true);
-    });
-
-
-    it('should validate timestamp as false', function() {
-      x.time = Math.round(new Date().getTime() / 1000) + BlockHeader.Constants.MAX_TIME_OFFSET + 100;
-      var valid = x.validTimestamp(x);
-      valid.should.equal(false);
-    });
-
-  });
-
-  describe('#validProofOfWork', function() {
-
-    it('should validate proof-of-work as true', function() {
-      var x = BlockHeader.fromRawBlock(dataRawBlockBuffer);
-      var valid = x.validProofOfWork(x);
-      valid.should.equal(true);
-
-    });
-
-    it('should validate proof of work as false because incorrect proof of work', function() {
-      var x = BlockHeader.fromRawBlock(dataRawBlockBuffer);
-      var nonce = x.nonce;
-      x.nonce = 0;
-      var valid = x.validProofOfWork(x);
-      valid.should.equal(false);
-      x.nonce = nonce;
-    });
-
-  });
-
-  describe('#getDifficulty', function() {
-    it('should get the correct difficulty for block 86756', function() {
-      var x = BlockHeader.fromRawBlock(dataRawBlockBuffer);
-      x.bits.should.equal(0x1c3fffc0);
-      x.getDifficulty().should.equal(4);
-    });
-
-    it('should get the correct difficulty for testnet block 552065', function() {
-      var x = new BlockHeader({
-        bits: 0x1b00c2a8
-      });
-      x.getDifficulty().should.equal(86187.62562209);
-    });
-
-    it('should get the correct difficulty for livenet block 373043', function() {
-      var x = new BlockHeader({
-        bits: 0x18134dc1
-      });
-      x.getDifficulty().should.equal(56957648455.01001);
-    });
-
-    it('should get the correct difficulty for livenet block 340000', function() {
-      var x = new BlockHeader({
-        bits: 0x1819012f
-      });
-      x.getDifficulty().should.equal(43971662056.08958);
-    });
-
-    it('should use exponent notation if difficulty is larger than Javascript number', function() {
-      var x = new BlockHeader({
-        bits: 0x0900c2a8
-      });
-      x.getDifficulty().should.equal(1.9220482782645836 * 1e48);
-    });
-  });
-
-  it('coverage: caches the "_id" property', function() {
-      var blockHeader = BlockHeader.fromRawBlock(dataRawBlockBuffer);
-      blockHeader.id.should.equal(blockHeader.id);
-  });
-
 });

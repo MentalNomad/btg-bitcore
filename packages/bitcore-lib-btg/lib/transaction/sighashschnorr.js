@@ -10,6 +10,12 @@ const $ = require('../util/preconditions');
 const TaggedHash = require('../crypto/taggedhash');
 const PrivateKey = require('../privatekey');
 
+const BTG_TAPROOT_DISABLED = 'Bitcoin Gold Taproot signing and verification are not qualified';
+
+function rejectUnqualifiedTaproot() {
+  throw new Error(BTG_TAPROOT_DISABLED);
+}
+
 /**
  * Returns a buffer of length 32 bytes with the hash that needs to be signed
  * for witness v1 programs as defined by:
@@ -174,9 +180,7 @@ function _getExecData(sigVersion, leafHash) {
  * @returns {Buffer}
  */
 function sighash(transaction, sighashType, inputIndex, sigVersion, leafHash) {
-  $.checkArgument(sigVersion === Signature.Version.TAPROOT || sigVersion === Signature.Version.TAPSCRIPT, 'Invalid sigVersion');
-  const execdata = _getExecData(sigVersion, leafHash);
-  return _signatureHash(transaction, sighashType, inputIndex, sigVersion, execdata);
+  rejectUnqualifiedTaproot();
 };
 
 
@@ -191,17 +195,7 @@ function sighash(transaction, sighashType, inputIndex, sigVersion, leafHash) {
  * @return {Buffer}
  */
 function sign(transaction, privateKey, sighashType, inputIndex, sigVersion, leafHash) {
-  $.checkArgument(sigVersion === Signature.Version.TAPROOT || sigVersion === Signature.Version.TAPSCRIPT, 'Invalid sigVersion');
-
-  const hashbuf = sighash(transaction, sighashType, inputIndex, sigVersion, leafHash);
-  if (!hashbuf) {
-    return false;
-  }
-  const sig = Schnorr.sign(privateKey, hashbuf);
-  if (sighashType !== Signature.SIGHASH_DEFAULT) {
-    return Buffer.concat([sig, Buffer.from([sighashType])]); // 65 bytes
-  }
-  return sig; // 64 bytes
+  rejectUnqualifiedTaproot();
 };
 
 
@@ -216,22 +210,7 @@ function sign(transaction, privateKey, sighashType, inputIndex, sigVersion, leaf
  * @return {Boolean}
  */
 function verify(transaction, signature, publicKey, sigVersion, inputIndex, execData) {
-  $.checkArgument(transaction != null, 'transaction cannot be nullish');
-  $.checkArgument(signature != null && signature.nhashtype != null, 'signature and signature.nhashtype cannot be nullish');
-
-  if (!execData || Buffer.isBuffer(execData)) {
-    const leafHash = execData;
-    execData = _getExecData(sigVersion, leafHash);
-  }
-
-  $.checkArgument(execData.annexInit, 'invalid execData');
-
-  const hashbuf = _signatureHash(transaction, signature.nhashtype, inputIndex, sigVersion, execData);
-  if (!hashbuf) {
-    return false;
-  }
-  const verified = Schnorr.verify(publicKey, hashbuf, signature);
-  return verified;
+  rejectUnqualifiedTaproot();
 };
 
 /**
