@@ -1,7 +1,7 @@
 import {AnimatePresence, motion} from 'framer-motion';
 import {lazy, memo, ReactNode, Suspense, useEffect, useMemo, useState} from 'react';
 import {Parallax} from 'react-parallax';
-import {useLocation} from 'react-router-dom';
+import {useLocation} from 'react-router';
 import styled, {useTheme} from 'styled-components';
 import PlusBackgroundLight from '../assets/images/light/plus-background.svg';
 import PlusBackgroundDark from '../assets/images/dark/plus-background.svg';

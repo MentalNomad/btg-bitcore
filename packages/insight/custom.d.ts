@@ -27,3 +27,8 @@ declare module '@bitpay-labs/bitcore-lib-ltc' {
     const index: any;
     export default index;
 }
+
+declare module '@bitpay-labs/bitcore-lib-btg' {
+    const index: any;
+    export default index;
+}

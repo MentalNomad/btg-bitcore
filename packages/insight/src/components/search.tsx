@@ -1,6 +1,6 @@
 import {FC, memo, useEffect, useMemo, useState} from 'react';
 import {determineInputType, searchValue} from 'src/utilities/search-helper-methods';
-import {useNavigate} from 'react-router-dom';
+import {useNavigate} from 'react-router';
 import styled, {useTheme} from 'styled-components';
 import SearchLightSvg from 'src/assets/images/light/search.svg';
 import SearchDarkSvg from 'src/assets/images/dark/search.svg';

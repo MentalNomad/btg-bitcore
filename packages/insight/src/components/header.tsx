@@ -3,7 +3,7 @@ import styled from 'styled-components';
 import {device} from '../utilities/constants';
 import {AnimatePresence, motion} from 'framer-motion';
 import InsightLogo from './icons/insight-logo';
-import {useNavigate, useLocation} from 'react-router-dom';
+import {useNavigate, useLocation} from 'react-router';
 import ThemeChanger from './theme-changer';
 import {Feather} from '../assets/styles/colors';
 import {HeaderHeight, HeaderZIndex} from '../assets/styles/global';
@@ -72,6 +72,9 @@ const Header = ({setSearchError}: {setSearchError?: any}) => {
   const navigate = useNavigate();
   const location = useLocation();
 
+  const segments = location.pathname.split('/');
+  const currentNetwork = segments[2]?.toLowerCase();
+
   const goHome = () => {
     navigate('/');
   };
@@ -88,6 +91,23 @@ const Header = ({setSearchError}: {setSearchError?: any}) => {
           </DesktopSearch>
         )}
       </AnimatePresence>
+
+      {location.pathname.toUpperCase().startsWith('/BTG/') && <label style={{marginLeft: '0.75rem'}}>
+        <span className='visually-hidden'>Bitcoin Gold network</span>
+        <select aria-label='Bitcoin Gold network' value={currentNetwork || 'mainnet'} onChange={event => {
+          const nextNetwork = event.target.value;
+          const page = segments.slice(3).join('/');
+          navigate(nextNetwork !== 'notarynet' && segments[3]?.toLowerCase() === 'notarizations'
+            ? `/BTG/${nextNetwork}/blocks`
+            : `/BTG/${nextNetwork}/${page || 'blocks'}`);
+        }}>
+          <option value='mainnet'>Mainnet</option>
+          {currentNetwork === 'testnet' && <option value='testnet'>Testnet (legacy)</option>}
+          <option value='testnet3'>Testnet3</option>
+          <option value='notarynet'>Notarynet</option>
+          <option value='regtest'>Regtest</option>
+        </select>
+      </label>}
 
       <ToggleDiv>
         <ThemeChanger />

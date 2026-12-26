@@ -4,6 +4,7 @@ import BitPayLogoLight from '../assets/images/bitpay-logo-blue.svg';
 import {Feather, SlateDark, White} from '../assets/styles/colors';
 import {FooterHeight} from '../assets/styles/global';
 import {memo} from 'react';
+import {INSIGHT_VERSION} from '../utilities/constants';
 
 const FooterDiv = styled.div`
   display: flex;
@@ -47,7 +48,7 @@ const Footer = () => {
         />
       </BitPayLink>
 
-      <Version>v9.0.0</Version>
+      <Version>v{INSIGHT_VERSION}</Version>
     </FooterDiv>
   );
 };

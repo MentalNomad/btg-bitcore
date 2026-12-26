@@ -1,10 +1,8 @@
-import BitcoreLib from '@bitpay-labs/bitcore-lib';
-import BitcoreLibCash from '@bitpay-labs/bitcore-lib-cash';
-import BitcoreLibDoge from '@bitpay-labs/bitcore-lib-doge';
-import BitcoreLibLtc from '@bitpay-labs/bitcore-lib-ltc';
+import BitcoreLibBtg from '@bitpay-labs/bitcore-lib-btg';
+import BtgLogo from '../assets/images/btg-logo.svg';
 import {
-  API_ROOT,
-  API_ROOT_ETH,
+  API_ROOT_BTG,
+  BTG_DEFAULT_NETWORK,
   COIN,
   DEFAULT_RBF_SEQ_NUMBER,
   ETH_DEFAULT_REFRESH_INTERVAL,
@@ -27,11 +25,33 @@ export const buildTime = (time: string): string => {
   return minutes + ' minutes';
 };
 
-export const getApiRoot = (currency: string): string =>
-  ['ETH'].includes(currency) ? API_ROOT_ETH : API_ROOT;
+export const getApiRoot = (currency: string): string => {
+  if (currency.toUpperCase() !== 'BTG') {
+    throw new Error(`Unsupported Insight currency: ${currency}`);
+  }
+  return API_ROOT_BTG;
+};
+
+export const getDefaultNetwork = (currency: string): string => {
+  if (currency.toUpperCase() !== 'BTG') {
+    throw new Error(`Unsupported Insight currency: ${currency}`);
+  }
+  if (!['mainnet', 'testnet', 'testnet3', 'regtest', 'notarynet'].includes(BTG_DEFAULT_NETWORK)) {
+    throw new Error(`Unsupported BTG network: ${BTG_DEFAULT_NETWORK}`);
+  }
+  return BTG_DEFAULT_NETWORK;
+};
+
+export const getCurrencyLogo = (currency: string): string => {
+  if (currency.toUpperCase() !== 'BTG') {
+    throw new Error(`Unsupported Insight currency: ${currency}`);
+  }
+  return BtgLogo;
+};
 export const getDefaultRefreshInterval = (currency: string): number =>
   ['ETH'].includes(currency) ? ETH_DEFAULT_REFRESH_INTERVAL : UTXO_DEFAULT_REFRESH_INTERVAL;
-export const urlSafetyCheck = (url: string) => (url.includes('undefined') ? null : url);
+export const urlSafetyCheck = (url: string | null) =>
+  !url || url.includes('undefined') ? null : url;
 
 export const aggregateItems = (items: any[]): any[] => {
   if (!items) {
@@ -170,36 +190,18 @@ export const normalizeParams = (
 };
 
 export const getLib = (currency: string) => {
-  switch (currency.toUpperCase()) {
-    case 'BTC':
-      return BitcoreLib;
-    case 'BCH':
-      return BitcoreLibCash;
-    case 'DOGE':
-      return BitcoreLibDoge;
-    case 'LTC':
-      return BitcoreLibLtc;
-    default:
-      return BitcoreLib;
+  if (currency.toUpperCase() !== 'BTG') {
+    throw new Error(`Unsupported Insight currency: ${currency}`);
   }
+  return BitcoreLibBtg;
 };
 
 export const getName = (currency: string) => {
-  switch (currency.toUpperCase()) {
-    case 'BTC':
-      return 'Bitcoin';
-    case 'BCH':
-      return 'Bitcoin Cash';
-    case 'DOGE':
-      return 'Doge';
-    case 'LTC':
-      return 'Litecoin';
-    case 'ETH':
-      return 'Ethereum';
-    default:
-      return 'Bitcoin';
+  if (currency.toUpperCase() !== 'BTG') {
+    throw new Error(`Unsupported Insight currency: ${currency}`);
   }
-}
+  return 'Bitcoin Gold';
+};
 
 export const getDifficultyFromBits = (bits: number) => {
   const maxBody = Math.log(0x00ffff);

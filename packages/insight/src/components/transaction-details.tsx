@@ -26,7 +26,7 @@ import ArrowSvg from '../assets/images/arrow.svg';
 import BlueArrowSvgLight from '../assets/images/light/arrow-blue.svg';
 import BlueArrowSvgDark from '../assets/images/dark/arrow-blue.svg';
 import CircleSvg from '../assets/images/circle.svg';
-import {useNavigate, createSearchParams} from 'react-router-dom';
+import {useNavigate, createSearchParams} from 'react-router';
 import styled, {useTheme} from 'styled-components';
 import {Slate, SlateDark} from '../assets/styles/colors';
 import DataBox from './data-box';

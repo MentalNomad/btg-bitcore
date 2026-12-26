@@ -7,7 +7,7 @@ import {
   PointElement,
 } from 'chart.js';
 import {FC, memo, useEffect, useRef} from 'react';
-import {useNavigate} from 'react-router-dom';
+import {useNavigate} from 'react-router';
 import styled, {css} from 'styled-components';
 import {useApi} from '../api/api';
 import LargeThinSpinner from '../assets/images/large-thin-spinner.svg';
@@ -15,7 +15,13 @@ import {Error, SlateDark, White} from '../assets/styles/colors';
 import {Spinner} from '../assets/styles/spinner';
 import {Tile} from '../assets/styles/tile';
 import {colorCodes} from '../utilities/constants';
-import {buildTime, getApiRoot, getDefaultRefreshInterval} from '../utilities/helper-methods';
+import {
+  buildTime,
+  getApiRoot,
+  getCurrencyLogo,
+  getDefaultNetwork,
+  getDefaultRefreshInterval,
+} from '../utilities/helper-methods';
 
 // Register necessary Chart.js components
 ChartJS.register(CategoryScale, LinearScale, LineController, LineElement, PointElement);
@@ -28,6 +34,7 @@ const LightBackground: {[key in string]: string} = {
   ETH: '#EBECF6',
   LTC: '#FAFAFA',
   DOGE: '#FDF8E6',
+  BTG: '#FFF7DD',
 };
 
 const DarkBackground: {[key in string]: string} = {
@@ -36,6 +43,7 @@ const DarkBackground: {[key in string]: string} = {
   ETH: '#06070F',
   LTC: '#0A0A0A',
   DOGE: '#0B0903',
+  BTG: '#151006',
 };
 
 interface CurrencyTileDivProps {
@@ -126,19 +134,26 @@ type PriceDetails = Array<
 const CurrencyTile: FC<CurrencyTileProps> = ({currency}) => {
   const navigate = useNavigate();
   const apiRoot = getApiRoot(currency);
+  const network = getDefaultNetwork(currency);
   const refreshInterval = getDefaultRefreshInterval(currency);
 
-  const {data, error} = useApi(`${apiRoot}/${currency}/mainnet/block?limit=1`, {refreshInterval});
-  const priceDetails: PriceDetails = useApi(`https://bws.bitpay.com/bws/api/v3/fiatrates/${currency.toLowerCase()}`).data;
+  const {data, error} = useApi(`${apiRoot}/${currency}/${network}/block?limit=1`, {refreshInterval});
+  const priceDetails: PriceDetails = useApi(
+    network === 'mainnet'
+      ? `https://bws.bitpay.com/bws/api/v3/fiatrates/${currency.toLowerCase()}`
+      : null,
+  ).data;
 
   const {data: priceDisplay} = useApi(
-    `https://bitpay.com/currencies/prices?currencyPairs=["${currency}:USD"]`,
+    network === 'mainnet'
+      ? `https://bitpay.com/currencies/prices?currencyPairs=["${currency}:USD"]`
+      : null,
   );
 
   const chartRef = useRef<HTMLCanvasElement | null>(null);
   const chartInstanceRef = useRef<ChartJS | null>(null);
 
-  const price = priceDetails?.filter(d => d.code === 'USD')[0].rate;
+  const price = priceDetails?.filter(d => d.code === 'USD')[0]?.rate;
   const priceList = priceDisplay?.data?.[0]?.priceDisplay || [];
 
   const chartData = {
@@ -205,10 +220,10 @@ const CurrencyTile: FC<CurrencyTileProps> = ({currency}) => {
   }
 
   const {height, time, transactionCount, size} = data[0];
-  const imgSrc = `https://bitpay.com/img/icon/currencies/${currency}.svg`;
+  const imgSrc = getCurrencyLogo(currency);
 
   const gotoChain = () => {
-    navigate(`/${currency}/mainnet/blocks`);
+    navigate(`/${currency}/${network}/blocks`);
   };
 
   return (

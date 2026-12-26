@@ -11,7 +11,7 @@ import {getApiRoot, getFormattedDate, normalizeParams} from '../utilities/helper
 import {motion} from 'framer-motion';
 import nProgress from 'nprogress';
 import React, {lazy, Suspense, useEffect, useState} from 'react';
-import {Link, useNavigate, useParams, useSearchParams} from 'react-router-dom';
+import {Link, useNavigate, useParams, useSearchParams} from 'react-router';
 import {playSoundEffect} from 'src/utilities/sound';
 import ConfirmedWav from '../assets/sounds/confirmed.wav';
 import NotConfirmedWav from '../assets/sounds/notConfirmed.wav';

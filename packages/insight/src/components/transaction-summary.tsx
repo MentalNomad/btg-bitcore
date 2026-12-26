@@ -11,7 +11,7 @@ const TransactionSummary: FC<TransactionSummaryProps> = ({transaction}) => {
     <>
       <SharedTile title='Size' description={`${size} bytes`} />
       {fee >= 0 && size ? (
-        <SharedTile title='Fee Rate' description={`${(fee / size).toFixed(2)} sats/byte`} />
+        <SharedTile title='Fee Rate' description={`${(fee / size).toFixed(2)} sats/vB`} />
       ) : null}
       <SharedTile title='Fee' description={`${fee} sats`} />
     </>

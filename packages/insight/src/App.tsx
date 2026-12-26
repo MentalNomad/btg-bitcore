@@ -1,5 +1,5 @@
 import React, {useEffect} from 'react';
-import {BrowserRouter} from 'react-router-dom';
+import {BrowserRouter} from 'react-router';
 import {SWRConfig} from 'swr';
 import {fetcher} from './api/api';
 import Body from './components/body';

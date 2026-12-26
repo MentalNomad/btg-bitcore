@@ -1,7 +1,7 @@
 import BlockList from 'src/components/block-list';
 import React, {useEffect, useState} from 'react';
 import ChainHeader from '../components/chain-header';
-import {useParams} from 'react-router-dom';
+import {useParams} from 'react-router';
 import {useAppDispatch} from 'src/utilities/hooks';
 import {changeCurrency, changeNetwork} from 'src/store/app.actions';
 import {getApiRoot, normalizeParams} from 'src/utilities/helper-methods';
