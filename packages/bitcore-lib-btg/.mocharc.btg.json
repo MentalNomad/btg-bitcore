@@ -1,0 +1,26 @@
+{
+  "require": ["./test/setup.js"],
+  "spec": [
+    "test/networks.js",
+    "test/btg-addresses.js",
+    "test/block/blockheader.js",
+    "test/crypto/*.js",
+    "test/encoding/*.js",
+    "test/util/*.js",
+    "test/hdkeys.js",
+    "test/hdpublickey.js",
+    "test/index.js",
+    "test/message.js",
+    "test/opcode.js",
+    "test/transaction/btg-forkid.js",
+    "test/transaction/deserialize.js",
+    "test/transaction/input/input.js",
+    "test/transaction/input/publickey.js",
+    "test/transaction/output.js",
+    "test/transaction/signature.js",
+    "test/transaction/unspentoutput.js",
+    "test/unit.js"
+  ],
+  "timeout": 5000,
+  "forbid-pending": true
+}

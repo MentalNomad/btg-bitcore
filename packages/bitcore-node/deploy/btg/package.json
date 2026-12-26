@@ -1,0 +1,20 @@
+{
+  "name": "bitcore-node-btg-runtime",
+  "version": "11.6.0-btg.4",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "@bitpay-labs/bitcore-lib-btg": "file:../../../bitcore-lib-btg",
+    "@bitpay-labs/bitcore-p2p-btg": "file:../../../bitcore-p2p-btg",
+    "cors": "2.8.6",
+    "express": "4.22.3",
+    "lru-cache": "11.2.5",
+    "mongodb": "7.10.0",
+    "socket.io": "4.8.4",
+    "source-map-support": "0.5.21",
+    "winston": "3.19.0"
+  }
+}
