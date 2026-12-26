@@ -1,6 +1,6 @@
 'use strict';
 
-const bitcore = require('@bitpay-labs/bitcore-lib');
+const bitcore = require('@bitpay-labs/bitcore-lib-btg');
 const $ = bitcore.util.preconditions;
 const BufferUtil = bitcore.util.buffer;
 const BufferReader = bitcore.encoding.BufferReader;
@@ -66,6 +66,18 @@ Inventory.forTransaction = function(hash) {
 };
 
 /**
+ * Request witness serialization for transaction and block inventory. Incoming
+ * inv messages use the base types; BIP144 applies the witness flag to getdata.
+ */
+Inventory.forWitnessRequest = function(inventory) {
+  var type = inventory.type;
+  if (type === Inventory.TYPE.TX || type === Inventory.TYPE.BLOCK || type === Inventory.TYPE.FILTERED_BLOCK) {
+    type |= Inventory.TYPE.WITNESS_FLAG;
+  }
+  return new Inventory({type: type, hash: inventory.hash});
+};
+
+/**
  * @returns {Buffer} - Serialized inventory
  */
 Inventory.prototype.toBuffer = function() {
@@ -111,6 +123,10 @@ Inventory.TYPE.ERROR = 0;
 Inventory.TYPE.TX = 1;
 Inventory.TYPE.BLOCK = 2;
 Inventory.TYPE.FILTERED_BLOCK = 3;
+Inventory.TYPE.WITNESS_FLAG = 0x40000000;
+Inventory.TYPE.WITNESS_TX = Inventory.TYPE.WITNESS_FLAG | Inventory.TYPE.TX;
+Inventory.TYPE.WITNESS_BLOCK = Inventory.TYPE.WITNESS_FLAG | Inventory.TYPE.BLOCK;
+Inventory.TYPE.FILTERED_WITNESS_BLOCK = Inventory.TYPE.WITNESS_FLAG | Inventory.TYPE.FILTERED_BLOCK;
 Inventory.TYPE_NAME = [
   'ERROR',
   'TX',

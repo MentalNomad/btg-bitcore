@@ -4,7 +4,8 @@ const should = require('chai').should();
 const expect = require('chai').expect;
 const P2P = require('../../../');
 const sinon = require('sinon');
-const bitcore = require('@bitpay-labs/bitcore-lib');
+const bitcore = require('@bitpay-labs/bitcore-lib-btg');
+const wire = require('../../wire-fixtures');
 
 const Messages = P2P.Messages;
 
@@ -18,6 +19,12 @@ describe('Command Messages', function() {
       (function() {
         var message = messages.Addresses(['not an addr']);
       }).should.throw('First argument is expected to be an array of addrs');
+    });
+
+    it('uses the normal argument error for an absent or incomplete first address', function() {
+      for (const entries of [[], [null], [{services: 0, ip: null, port: 1234}]]) {
+        expect(() => messages.Addresses(entries)).to.throw('First argument is expected to be an array of addrs');
+      }
     });
 
     it('should instantiate with an array of addrs', function() {
@@ -69,12 +76,10 @@ describe('Command Messages', function() {
   describe('Block', function() {
 
     it('should accept a block instance as an argument', function() {
-      var block = new bitcore.Block({
-        header: {},
-        transactions: []
-      });
+      var block = bitcore.Block.fromBuffer(wire.block);
       var message = messages.Block(block);
       message.block.should.be.instanceof(bitcore.Block);
+      message.block.hash.should.equal(wire.BLOCK_HASH);
     });
 
   });

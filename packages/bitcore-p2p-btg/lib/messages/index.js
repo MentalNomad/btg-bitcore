@@ -1,6 +1,6 @@
  'use strict';
 
-const bitcore = require('@bitpay-labs/bitcore-lib');
+const bitcore = require('@bitpay-labs/bitcore-lib-btg');
 
 const BufferUtil = bitcore.util.buffer;
 const Hash = bitcore.crypto.Hash;
@@ -31,7 +31,8 @@ function Messages(options) {
   this.network = options.network || bitcore.Networks.defaultNetwork;
 }
 
-Messages.MINIMUM_LENGTH = 20;
+Messages.MINIMUM_LENGTH = 24;
+Messages.MAX_FRAME_LENGTH = 10_000_000;
 Messages.PAYLOAD_START = 16;
 Messages.Message = require('./message');
 Messages.builder = require('./builder');
@@ -40,61 +41,41 @@ Messages.builder = require('./builder');
  * @param {Buffers} dataBuffer
  */
 Messages.prototype.parseBuffer = function(dataBuffer) {
-  /* jshint maxstatements: 18 */
-  if (dataBuffer.length < Messages.MINIMUM_LENGTH) {
-    return;
-  }
+  while (dataBuffer.length >= Messages.MINIMUM_LENGTH) {
+    if (!this._discardUntilNextMessage(dataBuffer) || dataBuffer.length < Messages.MINIMUM_LENGTH) {
+      return;
+    }
+    const header = dataBuffer.slice(0, Messages.MINIMUM_LENGTH);
+    const messageLength = Messages.MINIMUM_LENGTH + header.readUInt32LE(Messages.PAYLOAD_START);
+    if (messageLength > Messages.MAX_FRAME_LENGTH) {
+      throw new Error('BTG P2P frame exceeds receive limit');
+    }
+    if (dataBuffer.length < messageLength) {
+      return;
+    }
 
-  // Search the next magic number
-  if (!this._discardUntilNextMessage(dataBuffer)) {
-    return;
-  }
-
-  var payloadLen = (dataBuffer.get(Messages.PAYLOAD_START)) +
-    (dataBuffer.get(Messages.PAYLOAD_START + 1) << 8) +
-    (dataBuffer.get(Messages.PAYLOAD_START + 2) << 16) +
-    (dataBuffer.get(Messages.PAYLOAD_START + 3) << 24);
-
-  var messageLength = 24 + payloadLen;
-  if (dataBuffer.length < messageLength) {
-    return;
-  }
-
-  var command = dataBuffer.slice(4, 16).toString('ascii').replace(/\0+$/, '');
-  var payload = dataBuffer.slice(24, messageLength);
-  var checksum = dataBuffer.slice(20, 24);
-
-  var checksumConfirm = Hash.sha256sha256(payload).slice(0, 4);
-  if (!BufferUtil.equals(checksumConfirm, checksum)) {
+    const payload = dataBuffer.slice(Messages.MINIMUM_LENGTH, messageLength);
     dataBuffer.skip(messageLength);
-    return;
+    const checksum = header.subarray(20, 24);
+    if (BufferUtil.equals(Hash.sha256sha256(payload).subarray(0, 4), checksum)) {
+      const command = header.subarray(4, 16).toString('ascii').replace(/\0+$/, '');
+      return this._buildFromBuffer(command, payload);
+    }
   }
-
-  dataBuffer.skip(messageLength);
-
-  return this._buildFromBuffer(command, payload);
 };
 
 Messages.prototype._discardUntilNextMessage = function(dataBuffer) {
   $.checkArgument(dataBuffer);
   $.checkState(this.network, 'network must be set');
-  var i = 0;
-  for (;;) {
-    // check if it's the beginning of a new message
-    var packageNumber = dataBuffer.slice(0, 4).toString('hex');
-    if (packageNumber === this.network.networkMagic.toString('hex')) {
-      dataBuffer.skip(i);
-      return true;
-    }
-
-    // did we reach the end of the buffer?
-    if (i > (dataBuffer.length - 4)) {
-      dataBuffer.skip(i);
-      return false;
-    }
-
-    i++; // continue scanning
+  const magic = this.network.networkMagic;
+  const offset = dataBuffer.indexOf(magic);
+  if (offset < 0) {
+    // Keep a possible incomplete magic prefix for the next read.
+    dataBuffer.skip(Math.max(0, dataBuffer.length - magic.length + 1));
+    return false;
   }
+  dataBuffer.skip(offset);
+  return true;
 };
 
 Messages.prototype._buildFromBuffer = function(command, payload) {

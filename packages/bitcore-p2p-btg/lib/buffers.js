@@ -1,23 +1,17 @@
 'use strict';
 
-var Buffers = require('buffers');
+const BufferList = require('bl/BufferList');
 
-Buffers.prototype.skip = function(i) {
-  if (i === 0) {
-    return;
+class Buffers extends BufferList {
+  push(buffer) {
+    this.append(buffer);
+    return this.length;
   }
 
-  if (i >= this.length) {
-    this.buffers = [];
-    this.length = 0;
-    return;
+  skip(bytes) {
+    this.consume(bytes);
   }
-
-  var pos = this.pos(i);
-  this.buffers = this.buffers.slice(pos.buf);
-  this.buffers[0] = Buffer.from(this.buffers[0].subarray(pos.offset));
-  this.length -= i;
-};
+}
 
 module.exports = Buffers;
 

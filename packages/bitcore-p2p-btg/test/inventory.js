@@ -1,7 +1,7 @@
 'use strict';
 
 const should = require('chai').should();
-const bitcore = require('@bitpay-labs/bitcore-lib');
+const bitcore = require('@bitpay-labs/bitcore-lib-btg');
 const P2P = require('../');
 
 const Inventory = P2P.Inventory;
@@ -63,6 +63,18 @@ describe('Inventory', function() {
       var inventory = Inventory.forTransaction(hash);
       should.exist(inventory);
       inventory.type.should.equal(Inventory.TYPE.TX);
+    });
+  });
+
+  describe('#forWitnessRequest', function() {
+    it('adds the BIP144 witness flag to transaction and block requests', function() {
+      Inventory.forWitnessRequest(Inventory.forTransaction(hash)).type.should.equal(Inventory.TYPE.WITNESS_TX);
+      Inventory.forWitnessRequest(Inventory.forBlock(hash)).type.should.equal(Inventory.TYPE.WITNESS_BLOCK);
+    });
+
+    it('does not double-apply the witness flag', function() {
+      var request = Inventory.forWitnessRequest(Inventory.forTransaction(hash));
+      Inventory.forWitnessRequest(request).type.should.equal(Inventory.TYPE.WITNESS_TX);
     });
   });
 
