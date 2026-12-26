@@ -9,6 +9,7 @@ import { Storage, StorageService } from './storage';
 
 @LoggifyClass
 export class ApiService {
+  host: string;
   port: number;
   timeout: number;
   configService: ConfigService;
@@ -19,12 +20,14 @@ export class ApiService {
   stopped = true;
 
   constructor({
+    host = '127.0.0.1',
     port = 3000,
     timeout = 600000,
     configService = Config,
     storageService = Storage,
     socketService = Socket
   } = {}) {
+    this.host = process.env.BITCORE_NODE_HTTP_HOST || host;
     this.port = Number(process.env.BITCORE_NODE_HTTP_PORT) || port;
     this.timeout = timeout;
     this.configService = configService;
@@ -46,8 +49,8 @@ export class ApiService {
       this.stopped = false;
       this.httpServer = new http.Server(app);
       this.httpServer.timeout = this.timeout;
-      this.httpServer.listen(this.port, () => {
-        logger.info(`Starting API Service on port ${this.port}`);
+      this.httpServer.listen(this.port, this.host, () => {
+        logger.info(`Starting API Service on http://${this.host}:${this.port}`);
         this.socketService.start({ server: this.httpServer });
       });
     }
@@ -69,5 +72,6 @@ export class ApiService {
 
 // TOOO: choose a place in the config for the API timeout and include it here
 export const Api = new ApiService({
+  host: config.host,
   port: config.port
 });

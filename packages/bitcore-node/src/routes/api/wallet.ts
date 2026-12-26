@@ -1,10 +1,10 @@
-import { Validation } from '@bitpay-labs/crypto-wallet-core';
 import { Request, Response, Router } from 'express';
 import config from '../../config';
 import logger from '../../logger';
 import { ChainStateProvider } from '../../providers/chain-state';
 import { StreamWalletAddressesParams } from '../../types/namespaces/ChainStateProvider';
 import { Auth, AuthenticatedRequest } from '../../utils/auth';
+import { validateAddress } from '../../utils/validation';
 
 const router = Router({ mergeParams: true });
 
@@ -104,7 +104,7 @@ router.post('/:pubKey', Auth.authenticateMiddleware, async (req: AuthenticatedRe
 
     const addresses = addressLines.map(({ address }) => address);
     for (const address of addresses) {
-      if (isTooLong(address) || !Validation.validateAddress(chain, network, address)) {
+      if (isTooLong(address) || !validateAddress(chain, network, address)) {
         return res.status(413).send('Invalid address');
       }
     }

@@ -1,4 +1,4 @@
-import { ObjectId } from 'bson';
+import { ObjectId } from 'mongodb';
 import { expect } from 'chai';
 import { Request, Response } from 'express-serve-static-core';
 import * as sinon from 'sinon';
@@ -122,10 +122,10 @@ describe('Solana API', function() {
       const res = await WalletStorage.collection.findOneAndUpdate(
         { name: wallet.name }, 
         { $set: wallet }, 
-        { returnOriginal: false, upsert: true }
+        { returnDocument: 'after', upsert: true }
       );
       
-      wallet = res.value as IWallet;
+      wallet = res as IWallet;
       
       await WalletAddressStorage.collection.updateOne(
         { network, address }, 

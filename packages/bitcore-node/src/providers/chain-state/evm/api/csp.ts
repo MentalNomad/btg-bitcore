@@ -48,7 +48,7 @@ import type {
   WalletBalanceType
 } from '../../../../types/namespaces/ChainStateProvider';
 import type { EthRpc } from '@bitpay-labs/crypto-rpc/lib/eth/EthRpc';
-import type { ObjectID } from 'mongodb';
+import type { ObjectId } from 'mongodb';
 
 export interface GetWeb3Response { rpc: EthRpc; web3: Web3; dataType: string; lastPingTime?: number };
 
@@ -357,7 +357,7 @@ export class BaseEVMStateProvider extends InternalStateProvider implements IChai
       const receipt = await this.getReceipt(tx.network, tx.txid);
       if (receipt) {
         const fee = Number(BigInt(receipt.gasUsed) * BigInt(tx.gasPrice));
-        await EVMTransactionStorage.collection.updateOne({ _id: tx._id }, { $set: { receipt, fee } });
+        await EVMTransactionStorage.collection.updateOne({ _id: tx._id }, { $set: { receipt: receipt as any, fee } });
         tx.receipt = receipt as any;
         tx.fee = fee;
       }
@@ -367,7 +367,7 @@ export class BaseEVMStateProvider extends InternalStateProvider implements IChai
 
   populateEffects(tx: MongoBound<IEVMTransaction>) {
     if (!tx.effects || (tx.effects && tx.effects.length == 0)) {
-      tx.effects = EVMTransactionStorage.getEffects(tx as IEVMTransactionInProcess);
+      tx.effects = EVMTransactionStorage.getEffects(tx as unknown as IEVMTransactionInProcess);
     }
     return tx;
   }
@@ -407,7 +407,9 @@ export class BaseEVMStateProvider extends InternalStateProvider implements IChai
     return undefined;
   }
 
-  async _getTransaction(params: StreamTransactionParams) {
+  async _getTransaction(
+    params: StreamTransactionParams
+  ): Promise<{ tipHeight: number; found: MongoBound<IEVMTransaction> | null }> {
     const { chain, network, txId } = params;
     const query = { chain, network, txid: txId };
     const tip = await this.getLocalTip(params);
@@ -656,7 +658,7 @@ export class BaseEVMStateProvider extends InternalStateProvider implements IChai
     res.on('close', cleanupCursor);
 
     // Pipe cursor to transform stream
-    transactionStream = cursor.pipe(new TransformWithEventPipe({ objectMode: true, passThrough: true }));
+    transactionStream = cursor.stream().pipe(new TransformWithEventPipe({ objectMode: true, passThrough: true }));
 
     transactionStream = transactionStream.eventPipe(populateEffects); // For old db entries
 
@@ -751,7 +753,7 @@ export class BaseEVMStateProvider extends InternalStateProvider implements IChai
 
   async getWalletTokenTransactions(
     network: string,
-    walletId: ObjectID,
+    walletId: ObjectId,
     tokenAddress: string,
     args: StreamWalletTransactionsArgs
   ) {
@@ -834,7 +836,7 @@ export class BaseEVMStateProvider extends InternalStateProvider implements IChai
     return blocks.map(blockTransform);
   }
 
-  async _getBlocks(params: GetBlockParams) {
+  async _getBlocks(params: GetBlockParams): Promise<{ tipHeight: number; blocks: MongoBound<IEVMBlock>[] }> {
     const { query, options } = this.getBlocksQuery(params);
     let cursor = EVMBlockStorage.collection.find(query, options).addCursorFlag('noCursorTimeout', true);
     if (options.sort) {
@@ -848,12 +850,16 @@ export class BaseEVMStateProvider extends InternalStateProvider implements IChai
 
   async updateWallet(params: UpdateWalletParams) {
     const { chain, network } = params;
+    const walletId = params.wallet._id;
+    if (!walletId) {
+      throw new Error('Wallet must be persisted before its addresses are updated');
+    }
     const addressBatches = partition(params.addresses, 500);
     for (const addressBatch of addressBatches) {
       const walletAddressInserts = addressBatch.map(address => {
         return {
           insertOne: {
-            document: { chain, network, wallet: params.wallet._id, address, processed: false }
+            document: { chain, network, wallet: walletId, address, processed: false }
           }
         };
       });

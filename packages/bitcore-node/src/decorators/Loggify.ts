@@ -1,4 +1,3 @@
-import util from 'util';
 import logger from '../logger';
 import parseArgv from '../utils/parseArgv';
 
@@ -26,10 +25,21 @@ export function LoggifyClass<T extends new (...args: any[]) => object>(aClass: T
   if (!args.DEBUG) {
     return aClass;
   }
+  return CreateLoggifiedClass(aClass);
+}
+
+/**
+ * Construct the debug wrapper without ever serializing constructor arguments.
+ * Constructor parameters commonly contain credentials, provider tokens, or
+ * other secrets and are not useful enough to justify placing them in logs.
+ * This is exported so the security property can be tested without relying on
+ * process-wide command-line flags.
+ */
+export function CreateLoggifiedClass<T extends new (...args: any[]) => object>(aClass: T) {
   return class extends aClass {
-    constructor(...args: any[]) {
-      super(...args);
-      logger.debug(`Loggifying ${aClass.name} with args:: ${util.inspect(args)}`);
+    constructor(...constructorArgs: any[]) {
+      super(...constructorArgs);
+      logger.debug(`Loggifying ${aClass.name}`);
       for (const prop of Object.getOwnPropertyNames(aClass.prototype)) {
         if (typeof this[prop] === 'function') {
           logger.debug(`Loggifying  ${aClass.name}::${prop}`);
@@ -55,7 +65,7 @@ export function LoggifyFunction(fn: (...args: any[]) => any, logPrefix: string =
     if (returnVal && returnVal.then) {
       returnVal
         .catch((err: any) => {
-          logger.error(`${logPrefix}::catch::${err}`);
+          logger.error(`${logPrefix}::catch::${sanitizeLogValue(err)}`);
         })
         .then((data: any) => {
           logger.debug(`${logPrefix}::resolved::`);
@@ -68,6 +78,12 @@ export function LoggifyFunction(fn: (...args: any[]) => any, logPrefix: string =
     }
     return returnVal;
   };
+}
+
+export function sanitizeLogValue(value: unknown): string {
+  return String(value)
+    .replace(/(https?:\/\/)[^\s/@:]+:[^\s/@]+@/gi, '$1[REDACTED]@')
+    .replace(/(["']?(?:password|passwd|token|secret)["']?\s*[:=]\s*["']?)[^\s,"'}]+/gi, '$1[REDACTED]');
 }
 
 export function LoggifyObject(obj: any, logPrefix: string = '', bind?: any) {

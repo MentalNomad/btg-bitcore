@@ -97,9 +97,9 @@ export function RateLimiter(method: string, perSecond: number, perMinute: number
         method
       );
       if (
-        perSecondResult.value!.count > perSecond ||
-        perMinuteResult.value!.count > perMinute ||
-        perHourResult.value!.count > perHour
+        perSecondResult!.count > perSecond ||
+        perMinuteResult!.count > perMinute ||
+        perHourResult!.count > perHour
       ) {
         return res.status(429).send('Rate Limited');
       }

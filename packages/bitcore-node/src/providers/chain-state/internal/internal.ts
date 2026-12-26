@@ -1,6 +1,5 @@
 
 import { Transform } from 'stream';
-import { Validation } from '@bitpay-labs/crypto-wallet-core';
 import { LRUCache } from 'lru-cache';
 import { LoggifyClass } from '../../../decorators/Loggify';
 import { BitcoinBlockStorage, type IBtcBlock } from '../../../models/block';
@@ -15,6 +14,7 @@ import { Config } from '../../../services/config';
 import { Storage } from '../../../services/storage';
 import { type CoinJSON, SpentHeightIndicators } from '../../../types/Coin';
 import { normalizeChainNetwork } from '../../../utils';
+import { validateAddress } from '../../../utils/validation';
 import { StringifyJsonStream } from '../../../utils/jsonStream';
 import { ListTransactionsStream } from './transforms';
 import type { MongoBound } from '../../../models/base';
@@ -84,7 +84,22 @@ export class InternalStateProvider implements IChainStateService {
     const { req, res, args } = params;
     const { limit, since } = args;
     const query = this.getAddressQuery(params);
-    Storage.apiStreamingFind(CoinStorage, query, { limit, since, paging: '_id' }, req!, res!);
+    const tip = await this.getLocalTip(params);
+    const tipHeight = tip ? tip.height : 0;
+    const coinTransform = (coin: Partial<ICoin>): string => {
+      coin.confirmations = coin.mintHeight != null && coin.mintHeight >= 0
+        ? tipHeight - coin.mintHeight + 1
+        : 0;
+      return CoinStorage._apiTransform(coin);
+    };
+    Storage.apiStreamingFind(
+      CoinStorage,
+      query,
+      { limit, since, paging: '_id' },
+      req!,
+      res!,
+      coinTransform
+    );
   }
 
   async getBalanceForAddress(params: GetBalanceForAddressParams): Promise<WalletBalanceType> {
@@ -345,7 +360,7 @@ export class InternalStateProvider implements IChainStateService {
     const stringifyWallets = (wallets: Array<ObjectId>) => wallets.map(w => w.toHexString());
     const allMissingAddresses = new Array<string>();
     let totalMissingValue = 0;
-    const missingStream = cursor.pipe(
+    const missingStream = cursor.stream().pipe(
       new Transform({
         objectMode: true,
         async transform(spentCoin: MongoBound<ICoin>, _, next) {
@@ -431,7 +446,7 @@ export class InternalStateProvider implements IChainStateService {
       .sort({ blockTimeNormalized: 1 })
       .addCursorFlag('noCursorTimeout', true);
     const listTransactionsStream = new this.WalletStreamTransform(wallet);
-    transactionStream.pipe(listTransactionsStream).pipe(res);
+    transactionStream.stream().pipe(listTransactionsStream).pipe(res);
   }
 
   async getWalletBalance(params: GetWalletBalanceParams): Promise<WalletBalanceType> {
@@ -511,7 +526,7 @@ export class InternalStateProvider implements IChainStateService {
   }
 
   async getCoinsForTx({ chain, network, txid }: { chain: string; network: string; txid: string }) {
-    const tx = await TransactionStorage.collection.findOne({ txid });
+    const tx = await TransactionStorage.collection.findOne({ chain, network, txid });
     if (!tx) {
       throw new Error(`No such transaction ${txid}`);
     }
@@ -662,7 +677,7 @@ export class InternalStateProvider implements IChainStateService {
   private isValidAddress(params): boolean {
     const { chain, network, input } = params;
     const addr = this.extractAddress(input);
-    return !!Validation.validateAddress(chain, network, addr);
+    return validateAddress(chain, network, addr);
   }
 
   private isValidBlockIndex(inputValue): boolean {
@@ -670,7 +685,7 @@ export class InternalStateProvider implements IChainStateService {
   }
 
   private extractAddress(address: string): string {
-    const extractedAddress = address.replace(/^(bitcoincash:|bchtest:|bitcoin:)/i, '').replace(/\?.*/, '');
+    const extractedAddress = address.replace(/^(bitcoincash:|bchtest:|bitcoin:|bitcoingold:)/i, '').replace(/\?.*/, '');
     return extractedAddress || address;
   }
 

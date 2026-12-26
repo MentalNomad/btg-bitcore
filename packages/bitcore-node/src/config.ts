@@ -1,6 +1,7 @@
 import fs from 'fs';
 import { cpus, homedir } from 'os';
 import path from 'path';
+import { btgOnly } from './deployment-profile';
 import logger from './logger';
 import { ConfigType } from './types/Config';
 import { merge } from './utils';
@@ -39,8 +40,9 @@ function findConfig(): ConfigType | undefined {
   let bitcoreConfig;
   try {
     bitcoreConfig = JSON.parse(rawBitcoreConfig).bitcoreNode;
-  } catch (error) {
-    throw new Error(`Error in parsing bitcore config\nFound and loaded file at ${bitcoreConfigPath}\n${error}`);
+  } catch {
+    // The parser's diagnostic can include a verbatim excerpt with credentials.
+    throw new Error(`Invalid JSON in Bitcore config at ${bitcoreConfigPath}`);
   }
 
   return bitcoreConfig;
@@ -66,6 +68,7 @@ function setTrustedPeers(config: ConfigType): ConfigType {
 const Config = function(): ConfigType {
   let config: ConfigType = {
     maxPoolSize: 50,
+    host: '127.0.0.1',
     port: 3000,
     dbUrl: process.env.DB_URL || '',
     dbHost: process.env.DB_HOST || '127.0.0.1',
@@ -107,6 +110,19 @@ const Config = function(): ConfigType {
   };
 
   config = merge(config, findConfig());
+  if (btgOnly) {
+    const networks = Object.entries(config.chains.BTG || {});
+    if (Object.keys(config.chains).length !== 1 || !networks.length ||
+        networks.some(([network, settings]) =>
+          !['mainnet', 'testnet', 'testnet3', 'regtest', 'notarynet'].includes(network) ||
+          !settings || settings.module || settings.parentChain || settings.chainSource !== 'p2p')) {
+      throw new Error('The BTG deployment requires explicit BTG P2P networks and does not allow custom modules or parent chains');
+    }
+    const host = process.env.BITCORE_NODE_HTTP_HOST || config.host;
+    if (host !== '127.0.0.1' && host !== '::1') {
+      throw new Error('The BTG deployment requires an explicit loopback HTTP bind address');
+    }
+  }
   if (!Object.keys(config.chains).length) {
     Object.assign(config.chains, {
       BTC: {

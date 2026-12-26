@@ -10,6 +10,8 @@ import { SpentHeightIndicators } from '../../types/Coin';
 import { IUtxoNetworkConfig } from '../../types/Config';
 import { BitcoinBlockType, BitcoinHeaderObj, BitcoinTransaction } from '../../types/namespaces/Bitcoin';
 import { wait } from '../../utils';
+import { assertNotarynetRpcIdentity, NOTARYNET_GENESIS } from '../bitcoin-gold/notarynet';
+import { RPC } from '../../rpc';
 
 export class BitcoinP2PWorker extends BaseP2PWorker<IBtcBlock> {
   protected bitcoreLib: any;
@@ -40,8 +42,11 @@ export class BitcoinP2PWorker extends BaseP2PWorker<IBtcBlock> {
       [this.bitcoreP2p.Inventory.TYPE.BLOCK]: 100,
       [this.bitcoreP2p.Inventory.TYPE.TX]: 100000
     };
+    const networkDefinition = this.chain === 'BTG' && this.network === 'notarynet'
+      ? this.bitcoreLib.Networks.createNotarynet(this.chainConfig.notarynetChallenge || '51')
+      : this.bitcoreLib.Networks.get(this.network);
     this.messages = new this.bitcoreP2p.Messages({
-      network: this.bitcoreLib.Networks.get(this.network)
+      network: networkDefinition
     });
     this.pool = new this.bitcoreP2p.Pool({
       addrs: this.chainConfig.trustedPeers.map(peer => {
@@ -54,7 +59,7 @@ export class BitcoinP2PWorker extends BaseP2PWorker<IBtcBlock> {
       }),
       dnsSeed: false,
       listenAddr: false,
-      network: this.network,
+      network: networkDefinition,
       messages: this.messages
     });
   }
@@ -292,6 +297,27 @@ export class BitcoinP2PWorker extends BaseP2PWorker<IBtcBlock> {
     };
 
     let headers = await getHeaders();
+    const emptyChainGenesis = chain === 'BTG' && network === 'testnet3'
+      ? '00000000e0781ebe24b91eedc293adfea2f557b53ec379e78959de3853e6f9f6'
+      : chain === 'BTG' && network === 'notarynet' ? NOTARYNET_GENESIS : undefined;
+    if (!tip && headers.length === 0 && emptyChainGenesis && !chainConfig.syncStartHash && !chainConfig.syncStartHeight) {
+      try {
+        const config = chainConfig.rpc;
+        if (!config) throw new Error('Core RPC is required to bootstrap an empty BTG network');
+        const rpc = new RPC(config.username, config.password, config.host, config.port, config.protocol);
+        const genesisHash = await rpc.asyncCall<string>('getblockhash', [0]);
+        if (genesisHash !== emptyChainGenesis) throw new Error('BTG genesis does not match the configured network');
+        const genesis = await this.getBlock(genesisHash);
+        if (genesis.hash !== emptyChainGenesis || !Buffer.isBuffer(genesis.header.prevHash) ||
+            !genesis.header.prevHash.equals(Buffer.alloc(32))) {
+          throw new Error('Received BTG genesis block does not match the configured network');
+        }
+        await this.processBlock(genesis);
+      } catch (error) {
+        this.isSyncing = false;
+        throw error;
+      }
+    }
     while (headers.length > 0) {
       tip = await ChainStateProvider.getLocalTip({ chain, network });
       let currentHeight = tip?.height ?? (this.chainConfig.syncStartHeight || 0);
@@ -358,6 +384,9 @@ export class BitcoinP2PWorker extends BaseP2PWorker<IBtcBlock> {
 
   async start() {
     logger.debug(`Started worker for chain ${this.chain}`);
+    if (this.chain === 'BTG' && this.network === 'notarynet') {
+      await assertNotarynetRpcIdentity(this.chainConfig);
+    }
     await this.connect();
     this.refreshSyncingNode();
   }

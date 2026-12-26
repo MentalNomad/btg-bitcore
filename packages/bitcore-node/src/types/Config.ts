@@ -18,6 +18,7 @@ interface INetworkConfig {
 }
 
 export interface IUtxoNetworkConfig extends INetworkConfig {
+  notarynetChallenge?: string;
   rpc: {
     host: string;
     port: number | string;
@@ -75,6 +76,7 @@ export interface ISVMNetworkConfig extends INetworkConfig {
 
 export interface ConfigType {
   maxPoolSize: number;
+  host: string;
   port: number;
   dbUrl: string;
   dbHost: string;

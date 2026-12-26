@@ -1,7 +1,11 @@
-import request from 'request';
+import * as http from 'node:http';
+import * as https from 'node:https';
 import { LoggifyClass } from './decorators/Loggify';
 
 type CallbackType = (err: any, data?: any) => any;
+
+const DEFAULT_RPC_TIMEOUT_MS = 60_000;
+const MAX_RPC_RESPONSE_BYTES = 64 * 1024 * 1024;
 
 @LoggifyClass
 export class RPC {
@@ -10,42 +14,91 @@ export class RPC {
     private password: string,
     private host: string,
     private port: number | string,
-    private protocol: string = 'http'
+    private protocol: string = 'http',
+    private timeoutMs = DEFAULT_RPC_TIMEOUT_MS,
+    private maxResponseBytes = MAX_RPC_RESPONSE_BYTES
   ) {}
 
   public callMethod(method: string, params: any, callback: CallbackType, walletName?: string) {
-    const authString = this.username ? `${this.username}:${this.password}@` : '';
-    const walletString = walletName ? '/wallet/' + walletName : '';
-    request(
-      {
-        method: 'POST',
-        url: `${this.protocol}://${authString}${this.host}:${this.port}${walletString}`,
-        body: {
-          jsonrpc: '1.0',
-          id: Date.now(),
-          method,
-          params
-        },
-        json: true
-      },
-      (err, res) => {
-        if (err) {
-          return callback(err);
-        } else if (res) {
-          if (res.body) {
-            if (res.body.error) {
-              return callback(res.body.error);
-            } else if (res.body.result) {
-              return callback(null, res.body && res.body.result);
-            } else {
-              return callback({ msg: 'No error or body found', body: res.body });
-            }
-          }
-        } else {
-          return callback('No response or error returned by rpc call');
-        }
-      }
+    this.request(method, params, walletName).then(
+      data => callback(null, data),
+      error => callback(error)
     );
+  }
+
+  private async request(method: string, params: any, walletName?: string): Promise<unknown> {
+    if (this.protocol !== 'http' && this.protocol !== 'https') {
+      throw new Error('Unsupported Core RPC protocol');
+    }
+    const transport = this.protocol === 'https' ? https : http;
+    const body = JSON.stringify({ jsonrpc: '1.0', id: Date.now(), method, params });
+    let deadline: NodeJS.Timeout | undefined;
+    try {
+      return await new Promise((resolve, reject) => {
+        const req = transport.request({
+          // Credentials are passed as an Authorization header, never in a URL.
+          hostname: this.host.replace(/^\[(.*)\]$/, '$1'),
+          port: this.port,
+          path: walletName ? '/wallet/' + encodeURIComponent(walletName) : '/',
+          auth: this.username ? `${this.username}:${this.password}` : undefined,
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) }
+        }, res => {
+          const status = res.statusCode || 0;
+          // A configured Core endpoint must never redirect the RPC or its credentials.
+          if (status >= 300 && status < 400) {
+            reject(new Error(`Core RPC rejected HTTP redirect (${status})`));
+            res.destroy();
+            return;
+          }
+          const oversized = () => {
+            reject(new Error('Core RPC response exceeds size limit'));
+            res.destroy();
+          };
+          res.once('error', () => reject(new Error('Core RPC response interrupted')));
+          if (Number(res.headers['content-length']) > this.maxResponseBytes) {
+            oversized();
+            return;
+          }
+          const chunks: Buffer[] = [];
+          let bytes = 0;
+          res.on('data', (chunk: Buffer) => {
+            bytes += chunk.length;
+            if (bytes > this.maxResponseBytes) {
+              oversized();
+            } else {
+              chunks.push(chunk);
+            }
+          });
+          res.once('end', () => {
+            let result: any;
+            try {
+              result = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+            } catch {
+              reject(new Error(`Invalid Core RPC response (HTTP ${status})`));
+              return;
+            }
+            if (Number.isInteger(result?.error?.code) && typeof result.error.message === 'string') {
+              // Core uses HTTP 500 for many valid JSON-RPC error envelopes.
+              reject({ code: result.error.code, message: result.error.message });
+            } else if (status >= 200 && status < 300 && result?.error == null &&
+                       result && Object.prototype.hasOwnProperty.call(result, 'result')) {
+              resolve(result.result);
+            } else {
+              reject(new Error(`Invalid Core RPC response (HTTP ${status})`));
+            }
+          });
+        });
+        req.once('error', error => reject(error));
+        deadline = setTimeout(() => {
+          reject(new Error('Core RPC timed out'));
+          req.destroy();
+        }, this.timeoutMs).unref();
+        req.end(body);
+      });
+    } finally {
+      clearTimeout(deadline);
+    }
   }
 
   async asyncCall<T>(method: string, params: any[], walletName?: string) {

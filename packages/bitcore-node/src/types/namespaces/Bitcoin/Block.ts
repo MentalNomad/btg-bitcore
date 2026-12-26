@@ -7,7 +7,9 @@ export interface BlockHeaderObj {
   version: number;
   merkleRoot: string;
   bits: number;
-  nonce: number;
+  nonce: number | string;
+  height?: number;
+  wireHeight?: number;
 }
 export interface BlockHeader {
   prevHash?: Buffer;

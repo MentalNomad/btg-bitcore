@@ -48,7 +48,7 @@ export class RippleDbWalletTransactions extends Transform {
         },
         { batchSize: 10000 }
       )
-      .project({ address: 1, wallets: 1, value: 1, mintIndex: 1 })
+      .project<IXrpCoin>({ address: 1, wallets: 1, value: 1, mintIndex: 1 })
       .addCursorFlag('noCursorTimeout', true)
       .toArray();
 

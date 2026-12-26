@@ -1,4 +1,4 @@
-import { ObjectID } from 'bson';
+import { ObjectId } from 'mongodb';
 import { LoggifyClass } from '../../../decorators/Loggify';
 import logger from '../../../logger';
 import { MongoBound } from '../../../models/base';
@@ -44,9 +44,9 @@ export class XrpTransactionModel extends BaseTransaction<IXrpTransaction> {
     const batchSize = Config.get().maxPoolSize;
     logger.debug('Writing Transactions: %o', txOps.length);
     await Promise.all(
-      partition(txOps, txOps.length / batchSize).map(txBatch =>
+      partition<any>(txOps as any[], txOps.length / batchSize).map(txBatch =>
         this.collection.bulkWrite(
-          txBatch.map(op => this.toMempoolSafeUpsert(op, SpentHeightIndicators.minimum)),
+          txBatch.map(op => this.toMempoolSafeUpsert(op, SpentHeightIndicators.minimum)) as any,
           {
             ordered: false
           }
@@ -132,7 +132,7 @@ export class XrpTransactionModel extends BaseTransaction<IXrpTransaction> {
             update: {
               $set: {
                 ...parentTx,
-                wallets: new Array<ObjectID>()
+                wallets: new Array<ObjectId>()
               }
             },
             upsert: true,

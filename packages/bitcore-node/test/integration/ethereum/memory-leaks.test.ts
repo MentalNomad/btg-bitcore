@@ -1,4 +1,4 @@
-import { ObjectId } from 'bson';
+import { ObjectId } from 'mongodb';
 import { expect } from 'chai';
 import { Request, Response } from 'express-serve-static-core';
 import * as sinon from 'sinon';

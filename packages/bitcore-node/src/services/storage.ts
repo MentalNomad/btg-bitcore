@@ -1,9 +1,7 @@
 import { EventEmitter } from 'events';
 import { Readable } from 'stream';
-import { ObjectId } from 'bson';
 import { Request, Response } from 'express';
-import { ObjectID } from 'mongodb';
-import { Cursor, Db, MongoClient } from 'mongodb';
+import { Db, FindCursor, MongoClient, MongoClientOptions, ObjectId } from 'mongodb';
 import { LoggifyClass } from '../decorators/Loggify';
 import logger from '../logger';
 import '../models';
@@ -15,6 +13,22 @@ import { wait } from '../utils';
 import { Config, ConfigService } from './config';
 
 export { StreamingFindOptions };
+
+export function buildMongoConnection(options: Partial<ConfigType>) {
+  const { dbUrl, dbName, dbHost, dbPort, dbUser, dbPass, dbReadPreference, maxPoolSize } = options;
+  const url = dbUrl || `mongodb://${dbHost}:${dbPort}/${dbName}`;
+  const clientOptions: MongoClientOptions = {
+    maxPoolSize,
+    socketTimeoutMS: 3600000
+  };
+  if (dbReadPreference) {
+    clientOptions.readPreference = dbReadPreference as MongoClientOptions['readPreference'];
+  }
+  if (!dbUrl && dbUser && dbPass) {
+    clientOptions.auth = { username: dbUser, password: dbPass };
+  }
+  return { url, clientOptions };
+}
 
 @LoggifyClass
 export class StorageService {
@@ -33,17 +47,10 @@ export class StorageService {
   start(args: Partial<ConfigType> = {}): Promise<MongoClient> {
     return new Promise((resolve, reject) => {
       const options = Object.assign({}, this.configService.get(), args);
-      const { dbUrl, dbName, dbHost, dbPort, dbUser, dbPass, dbReadPreference } = options;
-      const auth = dbUser !== '' && dbPass !== '' ? `${dbUser}:${dbPass}@` : '';
-      const connectUrl = dbUrl
-        ? dbUrl
-        : `mongodb://${auth}${dbHost}:${dbPort}/${dbName}?socketTimeoutMS=3600000&noDelay=true${dbReadPreference ? `?readPreference=${dbReadPreference}` : ''}`;
+      const { dbName } = options;
+      const { url, clientOptions } = buildMongoConnection(options);
       const attemptConnect = async () => {
-        return MongoClient.connect(connectUrl, {
-          keepAlive: true,
-          poolSize: options.maxPoolSize,
-          useNewUrlParser: true
-        });
+        return MongoClient.connect(url, clientOptions);
       };
       let attempted = 0;
       const attemptConnectId = setInterval(() => {
@@ -107,7 +114,7 @@ export class StorageService {
             break;
         }
       } else if (modelKey == '_id') {
-        typecastedValue = new ObjectID(oldValue) as any;
+        typecastedValue = new ObjectId(oldValue) as any;
       }
     }
     return typecastedValue;
@@ -154,7 +161,7 @@ export class StorageService {
     });
   }
 
-  apiStream<T>(cursor: Cursor<T>, req: Request, res: Response) {
+  apiStream<T>(input: Readable, cursor: FindCursor<T>, req: Request, res: Response) {
     let closed = false;
     req.on('close', function() {
       closed = true;
@@ -164,7 +171,7 @@ export class StorageService {
       closed = true;
       cursor.close();
     });
-    cursor.on('error', function(err) {
+    input.on('error', function(err) {
       if (!closed) {
         closed = true;
         return res.status(500).end(err.message);
@@ -173,7 +180,7 @@ export class StorageService {
     });
     let isFirst = true;
     res.type('json');
-    cursor.on('data', function(data) {
+    input.on('data', function(data) {
       if (!closed) {
         if (isFirst) {
           res.write('[\n');
@@ -186,7 +193,7 @@ export class StorageService {
         cursor.close();
       }
     });
-    cursor.on('end', function() {
+    input.on('end', function() {
       if (!closed) {
         if (isFirst) {
           // there was no data
@@ -238,16 +245,15 @@ export class StorageService {
   ) {
     const { query, options } = this.getFindOptions(model, originalOptions);
     const finalQuery = Object.assign({}, originalQuery, query);
-    let cursor = model.collection
+    const cursor = model.collection
       .find(finalQuery, options)
-      .addCursorFlag('noCursorTimeout', true)
-      .stream({
-        transform: transform || model._apiTransform.bind(model)
-      });
+      .addCursorFlag('noCursorTimeout', true);
     if (options.sort) {
-      cursor = cursor.sort(options.sort);
+      cursor.sort(options.sort);
     }
-    return this.apiStream(cursor, req, res);
+    const serialize = transform || model._apiTransform.bind(model);
+    const input = cursor.map(doc => serialize(doc as T)).stream();
+    return this.apiStream(input, cursor, req, res);
   }
 }
 

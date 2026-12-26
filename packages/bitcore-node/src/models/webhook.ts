@@ -43,10 +43,11 @@ export class WebhookModel extends BaseModel<IWebhook> {
 
   setProcessed(params: { webhook?: IWebhook; webhookId?: ObjectId | string }) {
     const { webhook, webhookId } = params;
-    const id = webhook?._id || webhookId;
-    if (!id) {
+    const rawId = webhook?._id || webhookId;
+    if (!rawId) {
       throw new Error('No webhook id given to clear');
     }
+    const id = typeof rawId === 'string' ? new ObjectId(rawId) : rawId;
     return this.collection.updateOne({ _id: id }, { $set: { processed: true } });
   }
 }

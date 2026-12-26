@@ -28,5 +28,6 @@ export interface BitcoinTransactionType {
   outputs: BitcoinOutput[];
   inputs: BitcoinInput[];
   toBuffer: () => Buffer;
+  vsize?: number;
   nLockTime: number;
 }

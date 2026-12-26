@@ -1,5 +1,5 @@
 import { Readable, Transform } from 'stream';
-import { ObjectID } from 'bson';
+import { ObjectId } from 'mongodb';
 import { Collection } from 'mongodb';
 import { LoggifyClass } from '../decorators/Loggify';
 import logger from '../logger';
@@ -20,10 +20,17 @@ import { IWalletAddress, WalletAddressStorage } from './walletAddress';
 export { ITransaction };
 
 const { onlyWalletEvents } = Config.get().services.event;
-function shouldFire(obj: { wallets?: Array<ObjectID> }) {
+function shouldFire(obj: { wallets?: Array<ObjectId> }) {
   return !onlyWalletEvents || (onlyWalletEvents && obj.wallets && obj.wallets.length > 0);
 }
 const MAX_BATCH_SIZE = 50000;
+
+export function getTransactionSize(chain: string, tx: BitcoinTransaction): number {
+  if (chain === 'BTG' && Number.isSafeInteger(tx.vsize) && tx.vsize! > 0) {
+    return tx.vsize!;
+  }
+  return tx.toBuffer().length;
+}
 
 export type IBtcTransaction = ITransaction & {
   coinbase: boolean;
@@ -33,7 +40,7 @@ export type IBtcTransaction = ITransaction & {
   size: number;
 };
 
-export type TaggedBitcoinTx = BitcoinTransaction & { wallets: Array<ObjectID> };
+export type TaggedBitcoinTx = BitcoinTransaction & { wallets: Array<ObjectId> };
 
 export interface MintOp {
   updateOne: {
@@ -54,11 +61,11 @@ export interface MintOp {
         script: Buffer;
         spentTxid?: string;
         spentHeight?: SpentHeightIndicators;
-        wallets?: Array<ObjectID>;
+        wallets?: Array<ObjectId>;
       };
       $setOnInsert?: {
         spentHeight: SpentHeightIndicators;
-        wallets?: Array<ObjectID>;
+        wallets?: Array<ObjectId>;
       };
     };
     upsert: true;
@@ -97,7 +104,7 @@ export interface TxOp {
         inputCount: number;
         outputCount: number;
         value: number;
-        wallets: Array<ObjectID>;
+        wallets: Array<ObjectId>;
         mempoolTime?: Date;
       };
       $setOnInsert?: TxOp['updateOne']['update']['$set'];
@@ -165,7 +172,7 @@ export class MempoolTxEventTransform extends Transform {
 }
 
 export class MongoWriteStream extends Transform {
-  constructor(private collection: Collection) {
+  constructor(private collection: Collection<any>) {
     super({ objectMode: true });
   }
 
@@ -326,7 +333,7 @@ export class TransactionModel extends BaseTransaction<IBtcTransaction> {
         .project({ spentTxid: 1, value: 1, wallets: 1 })
         .toArray();
       interface CoinGroup {
-        [txid: string]: { total: number; wallets: Array<ObjectID> };
+        [txid: string]: { total: number; wallets: Array<ObjectId> };
       }
       const groupedSpends = spent.reduce<CoinGroup>((agg, coin) => {
         if (!agg[coin.spentTxid]) {
@@ -371,7 +378,7 @@ export class TransactionModel extends BaseTransaction<IBtcTransaction> {
                 blockTimeNormalized,
                 coinbase: tx.isCoinbase(),
                 fee,
-                size: tx.toBuffer().length,
+                size: getTransactionSize(chain, tx),
                 locktime: tx.nLockTime,
                 inputCount: tx.inputs.length,
                 outputCount: tx.outputs.length,
@@ -413,7 +420,7 @@ export class TransactionModel extends BaseTransaction<IBtcTransaction> {
       const findWalletsForAddresses = async (addresses: Array<string>) => {
         const partialWallets = await WalletAddressStorage.collection
           .find({ address: { $in: addresses }, chain, network }, { batchSize: 100 })
-          .project({ wallet: 1, address: 1 })
+          .project<IWalletAddress>({ wallet: 1, address: 1 })
           .toArray();
         return partialWallets;
       };
@@ -448,7 +455,7 @@ export class TransactionModel extends BaseTransaction<IBtcTransaction> {
           tx.wallets = coinsForTx.reduce((wallets, c) => {
             wallets = wallets.concat(c.updateOne.update.$set.wallets!);
             return wallets;
-          }, new Array<ObjectID>());
+          }, new Array<ObjectId>());
         }
       }
     }

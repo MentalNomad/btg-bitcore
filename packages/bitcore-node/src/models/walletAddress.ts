@@ -1,5 +1,5 @@
 import { Readable, Transform, Writable } from 'stream';
-import { ObjectID } from 'mongodb';
+import { ObjectId } from 'mongodb';
 import { StorageService } from '../services/storage';
 import { TransformOptions } from '../types/TransformOptions';
 import { partition } from '../utils';
@@ -9,7 +9,7 @@ import { TransactionStorage } from './transaction';
 import { IWallet } from './wallet';
 
 export interface IWalletAddress {
-  wallet: ObjectID;
+  wallet: ObjectId;
   address: string;
   chain: string;
   network: string;
@@ -150,9 +150,10 @@ export class WalletAddressModel extends BaseModel<IWalletAddress> {
         if (!addressBatch.length) {
           return callback();
         }
-        const coinStream = CoinStorage.collection
+        const coinCursor = CoinStorage.collection
           .find({ chain, network, address: { $in: addressBatch } })
           .project({ mintTxid: 1, spentTxid: 1 });
+        const coinStream = coinCursor.stream();
         coinStream.on('data', (coin: ICoin) => {
           if (!this.txids[coin.mintTxid]) {
             this.txids[coin.mintTxid] = true;
@@ -166,7 +167,7 @@ export class WalletAddressModel extends BaseModel<IWalletAddress> {
         let errored = false;
         coinStream.on('error', err => {
           errored = true;
-          coinStream.destroy(err);
+          void coinCursor.close();
           callback(err);
         });
         coinStream.on('end', () => {
