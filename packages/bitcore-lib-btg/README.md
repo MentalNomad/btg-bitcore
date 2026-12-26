@@ -1,104 +1,31 @@
-# Bitcore JavaScript Library for Bitcoin
+# Bitcoin Gold transaction and header library
 
-[![NPM Package](https://img.shields.io/npm/v/@bitpay-labs/bitcore-lib.svg?style=flat-square)](https://www.npmjs.org/package/@bitpay-labs/bitcore-lib)
-[![CircleCI](https://dl.circleci.com/status-badge/img/gh/bitpay/bitcore/tree/master.svg?style=shield&task=bitcore-lib)](https://dl.circleci.com/status-badge/redirect/gh/bitpay/bitcore/tree/master)
-[![Coverage Status](https://img.shields.io/coveralls/bitpay/bitcore-lib.svg?style=flat-square)](https://coveralls.io/r/bitpay/bitcore-lib)
+`@bitpay-labs/bitcore-lib-btg` is a private workspace package at
+`11.6.0-btg.2`. It combines BitPay `20bca1a` with BTG donor `0474a3a`
+and backports signing coordinate normalization and transaction DER
+decoding from BitPay `4c4fc8e58`. Use the local package in this checkout.
+The unscoped npm package and BitPay's BTC package are different products.
 
-**A pure and powerful JavaScript library for Bitcoin.**
-
-## Principles
-
-Bitcoin is a powerful new peer-to-peer platform for the next generation of financial technology. The decentralized nature of the Bitcoin network allows for highly resilient bitcoin infrastructure, and the developer community needs reliable, open-source tools to implement bitcoin apps and services. Bitcore JavaScript Library provides a reliable API for JavaScript apps that need to interface with Bitcoin.
-
-## Get Started
-
-Clone the Bitcore monorepo and `npm install`:
-```sh
-git clone https://github.com/bitpay/bitcore.git
-npm install
-```
-`cd` into bitcore-lib repository:
-```sh
-cd packages/bitcore-lib
-```
-
-## Building the Browser Bundle
-
-To build a bitcore-lib full bundle for the browser:
+From the [monorepo root](../../README.md) on Linux with Node 22.23.4,
+run the curated tests and read a public Testnet3 header offline.
 
 ```sh
-gulp browser
-```
-
-This will generate files named `bitcore-lib.js` and `bitcore-lib.min.js`.
-
-## Running Tests
-
-```sh
+cd packages/bitcore-lib-btg
+npm ci --ignore-scripts --no-audit
 npm test
+node -e "const h = require('fs').readFileSync('test/data/btg-history/testnet-v3-height-14300.hex', 'utf8').trim(); console.log(require('.').BlockHeader.fromString(h, {network:'testnet3', height:14300}).id)"
 ```
 
-You can also run just the Node.js tests with `gulp test:node`, just the browser tests with `gulp test:browser` or create a test coverage report (you can open `coverage/lcov-report/index.html` to visualize it) with `gulp coverage`.
+The expected ID starts with `0004171c096c6a77`. Always specify the
+network and known block height for historical headers. The hash projection
+changes at the network's fork. `validProofOfWork()` checks the hash against
+the target. Core remains responsible for Equihash and consensus validation.
 
-## Documentation 
-
-### Addresses and Key Management
-
-- [Addresses](docs/address.md)
-- [Using Different Networks](docs/networks.md)
-- [Private Keys](docs/privatekey.md) and [Public Keys](docs/publickey.md)
-- [Hierarchically-derived Private and Public Keys](docs/hierarchical.md)
-
-### Payment Handling
-
-- [Using Different Units](docs/unit.md)
-- [Acknowledging and Requesting Payments: Bitcoin URIs](docs/uri.md)
-- [The Transaction Class](docs/transaction.md)
-- [Unspent Transaction Output Class](docs/unspentoutput.md)
-
-### Bitcoin Internals
-
-- [Scripts](docs/script.md)
-- [Block](docs/block.md)
-
-### Extra
-
-- [Crypto](docs/crypto.md)
-- [Encoding](docs/encoding.md)
-
-### Module Development
-
-- [Browser Builds](docs/browser.md)
-
-### Modules
-
-Some functionality is implemented as a module that can be installed separately:
-
-- [Peer to Peer Networking](https://github.com/bitpay/bitcore/tree/master/packages/bitcore-p2p)
-- [Bitcoin Core JSON-RPC](https://github.com/bitpay/bitcoind-rpc)
-- [Payment Channels](https://github.com/bitpay/bitcore-channel)
-- [Mnemonics](https://github.com/bitpay/bitcore/tree/master/packages/bitcore-mnemonic)
-- [Elliptical Curve Integrated Encryption Scheme](https://github.com/bitpay/bitcore-ecies)
-- [Blockchain Explorers](https://github.com/bitpay/bitcore-explorers)
-- [Signed Messages](https://github.com/bitpay/bitcore-message)
-
-## Examples
-
-- [Generate a random address](docs/examples.md#generate-a-random-address)
-- [Generate a address from a SHA256 hash](docs/examples.md#generate-a-address-from-a-sha256-hash)
-- [Import an address via WIF](docs/examples.md#import-an-address-via-wif)
-- [Create a Transaction](docs/examples.md#create-a-transaction)
-- [Sign a Bitcoin message](docs/examples.md#sign-a-bitcoin-message)
-- [Verify a Bitcoin message](docs/examples.md#verify-a-bitcoin-message)
-- [Create an OP RETURN transaction](docs/examples.md#create-an-op-return-transaction)
-- [Create a 2-of-3 multisig P2SH address](docs/examples.md#create-a-2-of-3-multisig-p2sh-address)
-- [Spend from a 2-of-2 multisig P2SH address](docs/examples.md#spend-from-a-2-of-2-multisig-p2sh-address)
-
-## Security
-
-We're using the Bitcore JavaScript Library in production, as are many others, but please use common sense when doing anything related to finances! We take no responsibility for your implementation decisions.
-
-If you find a security issue, please email security@bitpay.com.
+[The test selection](.mocharc.btg.json) covers BTG addresses, historical
+headers and ForkID 79 vectors. Signing requires the spent output amount
+and the ForkID flag. The explorer integration uses synthetic regtest funds.
+This is a local explorer dependency with no production wallet qualification.
+The inherited Bitcoin documentation describes upstream APIs and examples.
 
 ## Contributing
 

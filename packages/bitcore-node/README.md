@@ -1,5 +1,28 @@
 # Bitcore Node
 
+## Local Bitcoin Gold runtime
+
+The BTG-only runtime `11.6.0-btg.4` uses the private [deployment manifest](deploy/btg/package.json)
+and `build/src/server-btg.js`. Build the test and runtime targets from
+the [monorepo root](../../README.md) with Node 22.23.4 in Docker. The
+compile installation contains unrelated upstream dependencies. Keep it
+out of the runtime image.
+
+Set `BITCORE_CONFIG_PATH` inside the container to a private file
+with per-network RPC credentials, trusted P2P peers, a dedicated local
+MongoDB database and an explicit loopback HTTP bind. The local test uses
+MongoDB 8.0.34 with Node driver 7.10.0. It covers direct connections.
+Cloud authentication, public indexing and an existing data migration
+have not been qualified.
+
+With the API running, request `/api/BTG/testnet3/block/tip` or
+`/api/BTG/notarynet/notarizations?height=972514`. The latter requires
+version 1 evidence RPCs and the configured signing challenge. HTTP 503
+can indicate indexing in progress. Wait for a ready snapshot before
+interpreting a missing result.
+
+## General upstream application
+
 **A standardized API to interact with multiple blockchain networks**
 
 Currently supporting:
